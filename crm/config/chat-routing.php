@@ -149,11 +149,18 @@ function crmChatRoutingIsPaymentMessage(string $message): bool {
     $hasMarker1 = str_contains($m, 'wajibsegeradiisi');
     $hasMarker2 = str_contains($m, 'mohondiisiuntukpendataanfinancekami')
         || (str_contains($m, 'mohondiisi') && str_contains($m, 'pendataanfinancekami'));
+    $hasInvoicePembayaran = str_contains($m, 'invoicepembayaran');
 
-    return $hasMarker1 && $hasMarker2;
+    return ($hasMarker1 && $hasMarker2) || $hasInvoicePembayaran;
 }
 
 function crmChatRoutingPaymentDetectedSql(string $alias = 'crm_conversations'): string {
+    $normExpr = static function (string $col): string {
+        return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE({$col}, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '')";
+    };
+    $logNorm = $normExpr('payment_log.message');
+    $msgNorm = $normExpr('payment_msg.message');
+
     return "(
         LOWER(TRIM(COALESCE({$alias}.room_source, 'auto'))) <> 'manual'
         AND (
@@ -162,15 +169,24 @@ function crmChatRoutingPaymentDetectedSql(string $alias = 'crm_conversations'): 
                 SELECT 1
                 FROM log_wa payment_log
                 WHERE (
-                payment_log.nowa = {$alias}.nowa
-                OR payment_log.nowa = CONCAT('0', SUBSTRING({$alias}.nowa, 3))
-                OR payment_log.nowa = CONCAT('+', {$alias}.nowa)
-                OR CONCAT('62', payment_log.nowa) = {$alias}.nowa
-              )
-              AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(payment_log.message, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '')
-                  LIKE '%wajibsegeradiisi%'
-              AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(payment_log.message, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '')
-                  LIKE '%mohondiisiuntukpendataanfinancekami%'
+                    payment_log.nowa = {$alias}.nowa
+                    OR payment_log.nowa = CONCAT('0', SUBSTRING({$alias}.nowa, 3))
+                    OR payment_log.nowa = CONCAT('+', {$alias}.nowa)
+                    OR CONCAT('62', payment_log.nowa) = {$alias}.nowa
+                )
+                AND (
+                    ({$logNorm} LIKE '%wajibsegeradiisi%' AND {$logNorm} LIKE '%mohondiisiuntukpendataanfinancekami%')
+                    OR {$logNorm} LIKE '%invoicepembayaran%'
+                )
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM crm_messages payment_msg
+                WHERE payment_msg.conversation_id = {$alias}.id
+                AND (
+                    ({$msgNorm} LIKE '%wajibsegeradiisi%' AND {$msgNorm} LIKE '%mohondiisiuntukpendataanfinancekami%')
+                    OR {$msgNorm} LIKE '%invoicepembayaran%'
+                )
             )
         )
     )";

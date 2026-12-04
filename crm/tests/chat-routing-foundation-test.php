@@ -18,6 +18,8 @@ assertSameValue('6281234567890', crmProspectNormalizeNumber('+62 812-3456-7890')
 assertSameValue(true, crmChatRoutingIsPaymentMessage("⛔ Wajib segera diisi\nMohon diisi untuk pendataan Finance kami"), 'payment message with line break');
 assertSameValue(true, crmChatRoutingIsPaymentMessage("📋 KBM 4 OKTOBER\n⛔ Wajib   segera   diisi\nMohon\ndiisi para peserta untuk pendataan Finance kami"), 'payment message with whitespace variants');
 assertSameValue(true, crmChatRoutingIsPaymentMessage("Wajib segeradiisi\nMohon diisi untuk pendataan Finance kami"), 'payment message without space in segera diisi');
+assertSameValue(true, crmChatRoutingIsPaymentMessage("🧾 *INVOICE PEMBAYARAN*\n\nAssalamu'alaikum Kak"), 'invoice pembayaran receipt');
+assertSameValue(false, crmChatRoutingIsPaymentMessage('Berikut kami kirimkan invoice pendaftaran program'), 'unpaid invoice offer must not mark paid');
 assertSameValue(false, crmChatRoutingIsPaymentMessage('⛔ Wajib segera diisi'), 'payment marker 2 required');
 assertSameValue(false, crmChatRoutingIsPaymentMessage('Mohon diisi untuk pendataan Finance kami'), 'payment marker 1 required');
 assertSameValue(false, crmChatRoutingIsPaymentMessage('Silakan hubungi Finance jika ada pertanyaan.'), 'finance alone');

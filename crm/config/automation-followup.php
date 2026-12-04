@@ -1156,25 +1156,40 @@ function crmAutomationHasReceivedPayment(mysqli $conn, string $nowa): bool
         }
     }
 
-    // 2. Cek di log_wa apakah sudah pernah menerima chat form finance
-    $sql = "SELECT 1 FROM log_wa 
-            WHERE nowa IN ({$placeholders})
-              AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(message, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '') LIKE '%wajibsegeradiisi%'
-              AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(message, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '') LIKE '%mohondiisiuntukpendataanfinancekami%'
-            LIMIT 1";
+    // 2. Cek di log_wa & crm_messages apakah sudah pernah menerima form finance atau INVOICE PEMBAYARAN
+    $normExpr = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(message, '')), CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), ' ', ''), CHAR(160), '')";
+    $types = str_repeat('s', count($variants));
 
-    $stmt = $conn->prepare($sql);
-    if (!$stmt) {
-        return false;
+    foreach (['log_wa', 'crm_messages'] as $msgTable) {
+        $tblCheck = $conn->query("SHOW TABLES LIKE '{$msgTable}'");
+        if (!$tblCheck || $tblCheck->num_rows === 0) {
+            continue;
+        }
+
+        $sql = "SELECT 1 FROM {$msgTable}
+                WHERE nowa IN ({$placeholders})
+                  AND (
+                      ({$normExpr} LIKE '%wajibsegeradiisi%' AND {$normExpr} LIKE '%mohondiisiuntukpendataanfinancekami%')
+                      OR {$normExpr} LIKE '%invoicepembayaran%'
+                  )
+                LIMIT 1";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            continue;
+        }
+
+        $stmt->bind_param($types, ...$variants);
+        $stmt->execute();
+        $hasPayment = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+
+        if ($hasPayment) {
+            return true;
+        }
     }
 
-    $types = str_repeat('s', count($variants));
-    $stmt->bind_param($types, ...$variants);
-    $stmt->execute();
-    $hasPayment = $stmt->get_result()->num_rows > 0;
-    $stmt->close();
-
-    return $hasPayment;
+    return false;
 }
 
 function crmAutomationHasUserReplied(mysqli $conn, string $nowa, string $registeredAt): bool

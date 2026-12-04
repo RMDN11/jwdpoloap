@@ -224,6 +224,9 @@ if ($dbConnected && !$isFromMe) {
                     $routingRoom = (string)($routing['room'] ?? 'lainnya');
                     logx("CHAT ROUTING: {$routingRoom}");
                 }
+                if (function_exists('crmChatRoutingIsPaymentMessage') && crmChatRoutingIsPaymentMessage($messageText) && function_exists('crmAutomationSetFinanceStatus')) {
+                    crmAutomationSetFinanceStatus($conn, $senderPhone, 'paid');
+                }
             }
         }
     } catch (Throwable $e) {
