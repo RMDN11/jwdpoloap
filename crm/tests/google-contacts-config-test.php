@@ -290,11 +290,14 @@ class StatefulFakeMysqli extends mysqli {
         }
 
         if (str_contains($sql, 'FROM crm_conversations')) {
-            $limit = (int)($params[0] ?? 50);
+            $afterId = (int)($params[0] ?? 0);
+            $limit = (int)($params[1] ?? 50);
             $existing = array_column($this->contacts, 'nowa');
+            $convs = $this->conversations;
+            usort($convs, static fn(array $a, array $b): int => ((int)$a['id']) <=> ((int)$b['id']));
             $out = [];
-            foreach ($this->conversations as $conv) {
-                if (!in_array($conv['nowa'], $existing, true)) {
+            foreach ($convs as $conv) {
+                if ((int)$conv['id'] > $afterId && !in_array($conv['nowa'], $existing, true)) {
                     $out[] = $conv;
                     if (count($out) >= $limit) {
                         break;
@@ -345,7 +348,27 @@ $db->conversations = [
 $backfill = crmContactSyncBackfillBatch($db, 10);
 assertSameGc(1, $backfill['queued'], 'backfill queued 1 valid conversation');
 assertSameGc(1, $backfill['skipped'], 'backfill skipped 1 operational number');
+assertSameGc(2, $backfill['last_id'], 'backfill returns last_id cursor');
 $ahmad = array_values(array_filter($db->contacts, static fn(array $c): bool => $c['nowa'] === '6285511223344'));
 assertSameGc('P1 OKT/26', $ahmad[0]['contact_label'] ?? '', 'backfill uses historical created_at month');
+
+// 8. Backfill cursor pagination advances past >= limit leading skipped rows without starvation
+$db2 = new StatefulFakeMysqli();
+$db2->conversations = [
+    ['id' => 10, 'nowa' => '12345@lid', 'nama' => 'Lid 1', 'created_at' => '2026-11-01 09:00:00'],
+    ['id' => 11, 'nowa' => '12345', 'nama' => 'Short', 'created_at' => '2026-11-02 09:00:00'],
+    ['id' => 12, 'nowa' => '6288223053149', 'nama' => 'Ops', 'created_at' => '2026-11-03 09:00:00'],
+    ['id' => 13, 'nowa' => '6281111111111', 'nama' => 'Valid 1', 'created_at' => '2026-11-04 09:00:00'],
+    ['id' => 14, 'nowa' => '6282222222222', 'nama' => 'Valid 2', 'created_at' => '2026-11-05 09:00:00'],
+    ['id' => 15, 'nowa' => '6283333333333', 'nama' => 'Valid 3', 'created_at' => '2026-11-06 09:00:00'],
+];
+$batch1 = crmContactSyncBackfillBatch($db2, 2);
+assertSameGc(2, $batch1['queued'], 'batch 1 queues 2 valid rows past 3 skipped rows');
+assertSameGc(3, $batch1['skipped'], 'batch 1 skips 3 leading invalid/ops rows');
+assertSameGc(14, $batch1['last_id'], 'batch 1 cursor stops at id 14');
+
+$batch2 = crmContactSyncBackfillBatch($db2, 2, $batch1['last_id']);
+assertSameGc(1, $batch2['queued'], 'batch 2 resumes from cursor and queues remaining valid row');
+assertSameGc(15, $batch2['last_id'], 'batch 2 cursor advances to id 15');
 
 echo "google-contacts-config-test: OK\n";

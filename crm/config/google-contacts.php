@@ -583,12 +583,16 @@ function crmContactSyncEnqueueFromWebhook(mysqli $conn, array $payload): array
 /**
  * Backfill a batch of historical crm_conversations rows into crm_google_contacts.
  *
- * @return array{scanned: int, queued: int, already_queued: int, skipped: int, errors: int}
+ * Uses a monotonic `c.id > $afterId` cursor so leading skipped rows never starve subsequent batches.
+ *
+ * @return array{scanned: int, queued: int, already_queued: int, skipped: int, errors: int, last_id: int}
  */
-function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50): array
+function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50, int $afterId = 0): array
 {
     crmContactSyncEnsureTables($conn);
     $limit = max(1, min(500, $limit));
+    $lastId = max(0, $afterId);
+    $chunkSize = max(50, min(200, $limit * 2));
     $config = crmContactSyncGetConfig($conn);
     $evalConfig = array_merge($config, ['enabled' => 1]);
 
@@ -598,48 +602,72 @@ function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50): array
         'already_queued' => 0,
         'skipped' => 0,
         'errors' => 0,
+        'last_id' => $lastId,
     ];
 
     $stmt = $conn->prepare(
-        'SELECT c.nowa, c.nama, c.created_at
+        'SELECT c.id, c.nowa, c.nama, c.created_at
          FROM crm_conversations c
          LEFT JOIN crm_google_contacts g ON g.nowa = c.nowa
-         WHERE g.id IS NULL
-         ORDER BY c.created_at ASC, c.id ASC
+         WHERE c.id > ? AND g.id IS NULL
+         ORDER BY c.id ASC
          LIMIT ?'
     );
     if (!$stmt) {
         return $summary;
     }
 
-    $stmt->bind_param('i', $limit);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $rows = $res instanceof mysqli_result ? $res->fetch_all(MYSQLI_ASSOC) : [];
-    $stmt->close();
-
-    foreach ($rows as $row) {
-        $summary['scanned']++;
-        $rawPhone = (string)($row['nowa'] ?? '');
-        $eval = crmContactSyncEvaluateEligibility($conn, ['phone' => $rawPhone], $evalConfig);
-        if (!$eval['eligible']) {
-            $summary['skipped']++;
-            continue;
+    while ($summary['queued'] < $limit) {
+        $stmt->bind_param('ii', $lastId, $chunkSize);
+        if (!$stmt->execute()) {
+            break;
+        }
+        $res = $stmt->get_result();
+        $rows = $res instanceof mysqli_result ? $res->fetch_all(MYSQLI_ASSOC) : [];
+        if ($rows === []) {
+            break;
         }
 
-        $ts = !empty($row['created_at']) ? strtotime((string)$row['created_at']) : false;
-        $timestamp = ($ts !== false && $ts > 0) ? $ts : null;
-        $pushName = isset($row['nama']) && trim((string)$row['nama']) !== '' ? trim((string)$row['nama']) : null;
+        $prevLastId = $lastId;
+        foreach ($rows as $row) {
+            $rowId = (int)($row['id'] ?? 0);
+            if ($rowId > $lastId) {
+                $lastId = $rowId;
+            }
 
-        $result = crmContactSyncEnqueue($conn, $eval['nowa'], $pushName, 'backfill', $timestamp);
-        if ($result['status'] === 'queued') {
-            $summary['queued']++;
-        } elseif ($result['status'] === 'already_queued') {
-            $summary['already_queued']++;
-        } else {
-            $summary['errors']++;
+            $summary['scanned']++;
+            $rawPhone = (string)($row['nowa'] ?? '');
+            $eval = crmContactSyncEvaluateEligibility($conn, ['phone' => $rawPhone], $evalConfig);
+            if (!$eval['eligible']) {
+                $summary['skipped']++;
+                continue;
+            }
+
+            $ts = !empty($row['created_at']) ? strtotime((string)$row['created_at']) : false;
+            $timestamp = ($ts !== false && $ts > 0) ? $ts : null;
+            $pushName = isset($row['nama']) && trim((string)$row['nama']) !== '' ? trim((string)$row['nama']) : null;
+
+            $result = crmContactSyncEnqueue($conn, $eval['nowa'], $pushName, 'backfill', $timestamp);
+            if ($result['status'] === 'queued') {
+                $summary['queued']++;
+            } elseif ($result['status'] === 'already_queued') {
+                $summary['already_queued']++;
+            } else {
+                $summary['errors']++;
+            }
+
+            if ($summary['queued'] >= $limit) {
+                break;
+            }
+        }
+
+        if ($lastId <= $prevLastId || count($rows) < $chunkSize) {
+            break;
         }
     }
+
+    $stmt->close();
+    $summary['last_id'] = $lastId;
 
     return $summary;
 }
