@@ -229,6 +229,7 @@ function crmContactSyncEnsureTables(mysqli $conn): bool
             google_resource_name VARCHAR(128) NULL,
             attempts INT UNSIGNED NOT NULL DEFAULT 0,
             last_error TEXT NULL,
+            next_retry_at DATETIME NULL,
             synced_at DATETIME NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -247,6 +248,15 @@ function crmContactSyncEnsureTables(mysqli $conn): bool
         foreach ($ddl as $sql) {
             if ($conn->query($sql) === false) {
                 return false;
+            }
+        }
+
+        $colCheck = $conn->query("SHOW COLUMNS FROM crm_google_contacts LIKE 'next_retry_at'");
+        if ($colCheck instanceof mysqli_result) {
+            $hasCol = $colCheck->num_rows > 0;
+            $colCheck->free();
+            if (!$hasCol) {
+                $conn->query('ALTER TABLE crm_google_contacts ADD COLUMN next_retry_at DATETIME NULL AFTER last_error');
             }
         }
     } catch (Throwable) {
