@@ -133,6 +133,18 @@ function crmContactSyncCallBridge(
 }
 
 /**
+ * Read affected_rows from a mysqli_stmt, supporting test doubles that cannot initialize C-level properties.
+ */
+function crmContactSyncReadStmtAffectedRows(mysqli_stmt $stmt): int
+{
+    if (method_exists($stmt, 'getAffectedRows')) {
+        return (int)$stmt->getAffectedRows();
+    }
+
+    return (int)$stmt->affected_rows;
+}
+
+/**
  * Dispatch a single fetched crm_google_contacts row to the Apps Script bridge and persist the outcome.
  *
  * @return array{ok: bool, status: string, resource_name?: string, attempts?: int, next_retry_minutes?: int, error?: string}
@@ -160,9 +172,10 @@ function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?cal
         }
         $claimStmt->bind_param('i', $rowId);
         $claimed = $claimStmt->execute();
+        $affected = $claimed ? crmContactSyncReadStmtAffectedRows($claimStmt) : 0;
         $claimStmt->close();
-        if (!$claimed) {
-            return ['ok' => false, 'status' => 'error', 'error' => 'Failed to claim contact row'];
+        if (!$claimed || $affected !== 1) {
+            return ['ok' => false, 'status' => 'already_claimed', 'id' => $rowId];
         }
     }
 

@@ -165,12 +165,18 @@ class FakeClientStmt extends mysqli_stmt
     private $handler;
     /** @var list<mixed> */
     private array $params = [];
-    public int|string $affected_rows = 1;
+    private int $fakeAffectedRows = 1;
 
-    public function __construct(string $query, callable $handler)
+    public function __construct(string $query, callable $handler, int $fakeAffectedRows = 1)
     {
         $this->query = $query;
         $this->handler = $handler;
+        $this->fakeAffectedRows = $fakeAffectedRows;
+    }
+
+    public function getAffectedRows(): int
+    {
+        return $this->fakeAffectedRows;
     }
 
     public function bind_param(string $types, mixed &...$vars): bool
@@ -208,7 +214,7 @@ class FakeClientMysqli extends mysqli
     public array $pendingRows = [];
     /** @var list<array{query: string, params: list<mixed>}> */
     public array $executedStatements = [];
-    public int|string $affected_rows = 1;
+    public int $claimAffectedRows = 1;
 
     public function __construct()
     {
@@ -245,6 +251,7 @@ class FakeClientMysqli extends mysqli
     public function prepare(string $query): mysqli_stmt|false
     {
         $self = $this;
+        $affected = str_contains($query, "SET status = 'syncing'") ? $this->claimAffectedRows : 1;
         return new FakeClientStmt($query, static function (string $sql, array $params, bool $forResult = false) use ($self) {
             if ($forResult && str_contains($sql, 'FROM crm_google_contacts')) {
                 return new FakeClientResult($self->pendingRows);
@@ -253,7 +260,7 @@ class FakeClientMysqli extends mysqli
                 $self->executedStatements[] = ['query' => $sql, 'params' => $params];
             }
             return true;
-        });
+        }, $affected);
     }
 }
 
@@ -294,5 +301,29 @@ foreach ($capConn->executedStatements as $stmtInfo) {
     }
 }
 assertTrueGcClient($foundCapUpdate, 'attempts >= 5 sets next_retry_at = NULL');
+
+// 6c. Optimistic claim returns already_claimed and skips bridge when affected_rows === 0
+$claimedConn = new FakeClientMysqli();
+$claimedConn->claimAffectedRows = 0;
+$claimedConn->pendingRows = [
+    [
+        'id' => 99,
+        'nowa' => '6281234567890',
+        'contact_label' => 'P2 DES/26',
+        'push_name' => 'Ani',
+        'status' => 'pending',
+        'google_resource_name' => null,
+        'attempts' => 0,
+    ],
+];
+$transportCalls = 0;
+$countingTransport = static function (string $url, string $jsonBody, int $timeoutSec) use (&$transportCalls): array {
+    $transportCalls++;
+    return ['http_code' => 200, 'body' => '{"ok":true,"status":"created"}', 'error' => ''];
+};
+$claimedRes = crmContactSyncDispatchSingle($claimedConn, 99, $countingTransport);
+assertSameGcClient('already_claimed', $claimedRes['status'] ?? '', 'affected_rows=0 returns already_claimed');
+assertSameGcClient(99, $claimedRes['id'] ?? 0, 'already_claimed includes row id');
+assertSameGcClient(0, $transportCalls, 'already_claimed does not invoke bridge transport');
 
 echo "google-contacts-client-test: OK\n";
