@@ -427,7 +427,9 @@ switch ($action) {
         }
 
         crmContactSyncEnsureTables($conn);
-        $enq = crmContactSyncEnqueue($conn, $nowa, $nama, 'automation_followup');
+        $manualCfg = crmContactSyncGetConfig($conn);
+        $manualCfg['enabled'] = 1;
+        $enq = crmContactSyncEnqueue($conn, $nowa, $nama, 'automation_followup', null, $manualCfg);
         if (empty($enq['ok'])) {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . (string)($enq['reason'] ?? 'nomor tidak valid atau bukan pendaftar.')];
             crmAutoRedirect('prospects', $returnUrl);
