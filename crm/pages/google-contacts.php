@@ -16,8 +16,8 @@ $counts = [
 ];
 $gcLoadError = '';
 try {
-    crmGoogleContactsEnsureSchema($conn);
-    $cfg = crmGoogleContactsGetConfig($conn);
+    crmContactSyncEnsureTables($conn);
+    $cfg = crmContactSyncGetConfig($conn);
     $countRes = $conn->query("SELECT sync_status, COUNT(*) AS cnt FROM crm_contact_sync GROUP BY sync_status");
     if ($countRes) {
         while ($row = $countRes->fetch_assoc()) {

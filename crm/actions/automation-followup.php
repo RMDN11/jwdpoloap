@@ -425,14 +425,14 @@ switch ($action) {
             crmAutoRedirect('prospects', $returnUrl);
         }
 
-        crmGoogleContactsEnsureSchema($conn);
-        $enq = crmGoogleContactsEnqueue($conn, $nowa, $nama, 'automation_followup');
+        crmContactSyncEnsureTables($conn);
+        $enq = crmContactSyncEnqueue($conn, $nowa, $nama, 'automation_followup');
         if (empty($enq['ok'])) {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . (string)($enq['reason'] ?? 'nomor tidak valid atau bukan pendaftar.')];
             crmAutoRedirect('prospects', $returnUrl);
         }
 
-        $proc = crmGoogleContactsProcessPending($conn, 1);
+        $proc = crmContactSyncProcessPendingQueue($conn, 1);
         if (($proc['synced'] ?? 0) > 0) {
             $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak ' . ($nama !== '' ? $nama : $nowa) . ' berhasil disimpan ke Google Contacts.'];
         } else {

@@ -5,7 +5,7 @@ require_once __DIR__ . '/../config/google-contacts.php';
 require_once __DIR__ . '/../lib/google-contacts-client.php';
 
 try {
-    if (!crmGoogleContactsEnsureSchema($conn)) {
+    if (!crmContactSyncEnsureTables($conn)) {
         $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Gagal menyiapkan tabel Google Contacts.'];
         header('Location: index.php?page=google-contacts');
         exit;
@@ -43,7 +43,7 @@ if ($action === 'export_vcf') {
         }
     }
 
-    $vcf = crmGoogleContactsBuildVCard($rows);
+    $vcf = crmContactSyncBuildVcard($rows);
     $filename = 'crm-contacts-' . date('Y-m-d') . '.vcf';
     header('Content-Type: text/vcard; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
@@ -57,37 +57,37 @@ if ($action === 'save_config') {
     $bridgeUrl = trim((string)($_POST['bridge_url'] ?? ''));
     $bridgeSecret = trim((string)($_POST['bridge_secret'] ?? ''));
 
-    $ok = crmGoogleContactsSaveConfig($conn, $enabled, $bridgeUrl, $bridgeSecret);
+    $ok = crmContactSyncSaveConfig($conn, [
+        'enabled' => $enabled,
+        'bridge_url' => $bridgeUrl,
+        'bridge_secret' => $bridgeSecret,
+    ]);
     $_SESSION['crm_flash'] = $ok
         ? ['type' => 'success', 'message' => 'Konfigurasi Google Contacts berhasil disimpan.']
         : ['type' => 'error', 'message' => 'Gagal menyimpan konfigurasi Google Contacts.'];
 } elseif ($action === 'test_connection') {
-    $result = crmGoogleContactsTestConnection($conn);
+    $result = crmContactSyncTestConnection($conn);
     $_SESSION['crm_flash'] = !empty($result['ok'])
         ? ['type' => 'success', 'message' => 'Koneksi Bridge berhasil: ' . (string)($result['message'] ?? 'OK')]
         : ['type' => 'error', 'message' => 'Koneksi Bridge gagal: ' . (string)($result['error'] ?? 'Unknown error')];
 } elseif ($action === 'retry_one') {
     $id = (int)($_POST['sync_id'] ?? 0);
     if ($id > 0) {
-        $stmt = $conn->prepare("UPDATE crm_contact_sync SET sync_status = 'pending', last_error = NULL WHERE id = ?");
-        if ($stmt) {
-            $stmt->bind_param('i', $id);
-            $stmt->execute();
-            $stmt->close();
-        }
-        $proc = crmGoogleContactsProcessPending($conn, 1);
-        $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf('Retry diproses: %d synced, %d failed.', $proc['synced'] ?? 0, $proc['failed'] ?? 0)];
+        $proc = crmContactSyncRetryById($conn, $id);
+        $_SESSION['crm_flash'] = !empty($proc['ok'])
+            ? ['type' => 'success', 'message' => 'Retry berhasil: kontak tersinkronisasi.']
+            : ['type' => 'error', 'message' => 'Retry gagal: ' . (string)($proc['error'] ?? 'Unknown error')];
     } else {
         $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'ID kontak tidak valid.'];
     }
 } elseif ($action === 'retry_failed') {
     $conn->query("UPDATE crm_contact_sync SET sync_status = 'pending', last_error = NULL WHERE sync_status = 'failed'");
-    $proc = crmGoogleContactsProcessPending($conn, 25);
+    $proc = crmContactSyncProcessPendingQueue($conn, 25);
     $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf('Retry failed selesai: %d synced, %d failed.', $proc['synced'] ?? 0, $proc['failed'] ?? 0)];
 } elseif ($action === 'backfill') {
     $limit = max(1, min(500, (int)($_POST['limit'] ?? 100)));
-    $bf = crmGoogleContactsBackfill($conn, $limit);
-    $proc = crmGoogleContactsProcessPending($conn, 25);
+    $bf = crmContactSyncBackfillBatch($conn, $limit);
+    $proc = crmContactSyncProcessPendingQueue($conn, 25);
     $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf(
         'Backfill selesai: %d diantrekan, %d dilewati. Sync batch: %d synced, %d failed.',
         $bf['enqueued'] ?? 0,
