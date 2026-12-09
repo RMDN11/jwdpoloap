@@ -429,16 +429,19 @@ switch ($action) {
         crmContactSyncEnsureTables($conn);
         $manualCfg = crmContactSyncGetConfig($conn);
         $manualCfg['enabled'] = 1;
+        $manualCfg['skip_existing_peserta'] = false;
+
         $enq = crmContactSyncEnqueue($conn, $nowa, $nama, 'automation_followup', null, $manualCfg);
         if (empty($enq['ok'])) {
-            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . (string)($enq['reason'] ?? 'nomor tidak valid atau bukan pendaftar.')];
+            $reason = (string)($enq['reason'] ?? $enq['error'] ?? 'nomor tidak valid');
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . $reason];
             crmAutoRedirect('prospects', $returnUrl);
         }
 
-        if ($customLabel !== '' && !empty($enq['id'])) {
-            $syncId = (int)$enq['id'];
+        $syncId = (int)($enq['id'] ?? 0);
+        if ($syncId > 0 && $customLabel !== '') {
             $newLabel = mb_substr($customLabel, 0, 32);
-            $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ? WHERE id = ?");
+            $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ?, status = 'pending', last_error = NULL WHERE id = ?");
             if ($stmtLbl) {
                 $stmtLbl->bind_param('si', $newLabel, $syncId);
                 $stmtLbl->execute();
@@ -446,11 +449,28 @@ switch ($action) {
             }
         }
 
-        $proc = crmContactSyncProcessPendingQueue($conn, 1);
-        if (($proc['synced'] ?? 0) > 0) {
+        $synced = false;
+        $syncErr = '';
+        if ($syncId > 0) {
+            $stmtRow = $conn->prepare("SELECT id, nowa, contact_label, push_name, status, google_resource_name, attempts FROM crm_google_contacts WHERE id = ? LIMIT 1");
+            if ($stmtRow) {
+                $stmtRow->bind_param('i', $syncId);
+                $stmtRow->execute();
+                $resRow = $stmtRow->get_result();
+                $syncRow = $resRow ? $resRow->fetch_assoc() : null;
+                $stmtRow->close();
+                if ($syncRow) {
+                    $disp = crmContactSyncDispatchRow($conn, $syncRow, $manualCfg);
+                    $synced = !empty($disp['ok']);
+                    $syncErr = (string)($disp['error'] ?? '');
+                }
+            }
+        }
+
+        if ($synced) {
             $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak ' . ($nama !== '' ? $nama : $nowa) . ' berhasil disimpan ke Google Contacts.'];
         } else {
-            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak masuk antrean, namun sinkronisasi ke Google Contacts belum berhasil. Cek konfigurasi di More -> Google Contacts.'];
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak masuk antrean, namun sinkronisasi ke Google Contacts belum berhasil' . ($syncErr !== '' ? ': ' . $syncErr : '. Cek konfigurasi di More -> Google Contacts.')];
         }
         crmAutoRedirect('prospects', $returnUrl);
         break;
