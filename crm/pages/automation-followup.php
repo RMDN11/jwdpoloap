@@ -2226,6 +2226,7 @@ if ($tab !== 'queue') {
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
                 <button type="button" onclick="document.getElementById('gcModalCustomLabel').value=''" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:600;cursor:pointer;">Default (Otomatis)</button>
                 <button type="button" id="gcBtnUseWaName" onclick="crmUseWaNameInModal()" style="padding:5px 10px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;cursor:pointer;">Gunakan Nama WA</button>
+                <button type="button" onclick="crmUseWaNameAndDefaultInModal()" style="padding:5px 10px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;cursor:pointer;">Nama + Default</button>
             </div>
 
             <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -2249,9 +2250,13 @@ function crmCloseSaveContactModal() {
 }
 function crmUseWaNameInModal() {
     var nama = document.getElementById('gcModalNama').value || '';
+    document.getElementById('gcModalCustomLabel').value = nama.trim().slice(0, 32);
+}
+function crmUseWaNameAndDefaultInModal() {
+    var nama = (document.getElementById('gcModalNama').value || '').trim();
     var d = new Date();
     var months = ['JAN','FEB','MAR','APR','MEI','JUN','JUL','AGU','SEP','OKT','NOV','DES'];
-    var prefix = 'P1 ' + months[d.getMonth()] + '/' + String(d.getFullYear()).slice(-2);
-    document.getElementById('gcModalCustomLabel').value = (prefix + ' ' + nama).trim().slice(0, 32);
+    var defLabel = 'P1 ' + months[d.getMonth()] + '/' + String(d.getFullYear()).slice(-2);
+    document.getElementById('gcModalCustomLabel').value = (nama ? (nama + ' ' + defLabel) : defLabel).trim().slice(0, 32);
 }
 </script>
