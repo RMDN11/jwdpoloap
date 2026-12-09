@@ -654,14 +654,17 @@ if ($tab !== 'queue') {
                                                     <button type="button" class="btn-copy-wa" onclick="crmCopyWaNumber('<?= htmlspecialchars(crmProspectNormalizeNumber($item['nowa'])) ?>', this)" title="Salin nomor WhatsApp">
                                                         <i class="fa-regular fa-copy"></i>
                                                     </button>
-                                                    <form action="index.php?page=automation-followup" method="POST" style="margin: 0; display: inline-flex;">
+                                                    <form action="index.php?page=automation-followup" method="POST" style="margin: 0; display: inline-flex; gap: 4px; align-items: center;">
                                                         <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
                                                         <input type="hidden" name="return_url" value="<?= $currentUrl ?>">
                                                         <input type="hidden" name="action" value="save_google_contact">
                                                         <input type="hidden" name="nowa" value="<?= htmlspecialchars($item['nowa']) ?>">
                                                         <input type="hidden" name="nama" value="<?= htmlspecialchars($item['nama']) ?>">
-                                                        <button type="submit" title="Simpan kontak pendaftar ke Google Contacts" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-                                                            <i class="fa-solid fa-address-book"></i> Simpan Kontak
+                                                        <button type="submit" name="save_mode" value="default" title="Simpan kontak dengan label default (mis. P1 DES/26)" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                                                            <i class="fa-solid fa-address-book"></i> Simpan
+                                                        </button>
+                                                        <button type="submit" name="save_mode" value="with_name" title="Simpan kontak dengan label + nama asli (mis. P1 DES/26 <?= htmlspecialchars($item['nama']) ?>)" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                                                            <i class="fa-solid fa-user-plus"></i> + Nama
                                                         </button>
                                                     </form>
                                                 </div>

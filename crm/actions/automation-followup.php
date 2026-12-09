@@ -420,6 +420,7 @@ switch ($action) {
 
         $nowa = trim((string)($_POST['nowa'] ?? ''));
         $nama = trim((string)($_POST['nama'] ?? ''));
+        $saveMode = trim((string)($_POST['save_mode'] ?? 'default'));
         if ($nowa === '') {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Nomor WhatsApp pendaftar tidak boleh kosong.'];
             crmAutoRedirect('prospects', $returnUrl);
@@ -430,6 +431,20 @@ switch ($action) {
         if (empty($enq['ok'])) {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . (string)($enq['reason'] ?? 'nomor tidak valid atau bukan pendaftar.')];
             crmAutoRedirect('prospects', $returnUrl);
+        }
+
+        if ($saveMode === 'with_name' && $nama !== '' && !empty($enq['id'])) {
+            $syncId = (int)$enq['id'];
+            $baseLabel = (string)($enq['label'] ?? '');
+            if ($baseLabel !== '') {
+                $newLabel = mb_substr($baseLabel . ' ' . $nama, 0, 32);
+                $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ? WHERE id = ?");
+                if ($stmtLbl) {
+                    $stmtLbl->bind_param('si', $newLabel, $syncId);
+                    $stmtLbl->execute();
+                    $stmtLbl->close();
+                }
+            }
         }
 
         $proc = crmContactSyncProcessPendingQueue($conn, 1);
