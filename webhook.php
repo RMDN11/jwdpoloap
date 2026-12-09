@@ -95,6 +95,8 @@ require_once $baseDir . '/crm/config/chat-directory.php';
 require_once $baseDir . '/crm/config/prospect.php';
 require_once $baseDir . '/crm/config/chat-routing.php';
 require_once $baseDir . '/crm/config/automation-followup.php';
+require_once $baseDir . '/crm/config/google-contacts.php';
+require_once $baseDir . '/crm/lib/google-contacts-client.php';
 
 $dbConnected = isset($conn) && $conn instanceof mysqli && !$conn->connect_error;
 logx("DB CONNECTED: " . ($dbConnected ? 'YES' : 'NO'));
@@ -234,6 +236,46 @@ if ($dbConnected && !$isFromMe) {
     }
 }
 
+$contactSyncStatus = 'skipped';
+if ($dbConnected && !$isFromMe && !$isGroup && function_exists('crmContactSyncEnqueueFromWebhook')) {
+    try {
+        $contactSyncResult = crmContactSyncEnqueueFromWebhook($conn, [
+            'phone' => $senderPhone,
+            'push_name' => $senderName,
+            'is_from_me' => $isFromMe,
+            'is_group' => $isGroup,
+            'timestamp' => time(),
+        ]);
+        $contactSyncStatus = (string)($contactSyncResult['status'] ?? 'skipped');
+        $contactSyncId = (int)($contactSyncResult['id'] ?? 0);
+
+        if (
+            $contactSyncStatus === 'queued'
+            && $contactSyncId > 0
+            && function_exists('crmContactSyncGetConfig')
+            && function_exists('crmContactSyncDispatchSingle')
+        ) {
+            $contactSyncConfig = crmContactSyncGetConfig($conn);
+            if (!empty($contactSyncConfig['fast_dispatch'])) {
+                $dispatchResult = crmContactSyncDispatchSingle(
+                    $conn,
+                    $contactSyncId,
+                    static function (string $url, string $body): array {
+                        return crmContactSyncCurlTransport($url, $body, 2);
+                    }
+                );
+                if (!empty($dispatchResult['status'])) {
+                    $contactSyncStatus = (string)$dispatchResult['status'];
+                }
+            }
+        }
+        logx("GOOGLE CONTACTS SYNC: {$contactSyncStatus}");
+    } catch (Throwable $e) {
+        logx("GOOGLE CONTACTS SYNC ERROR: " . $e->getMessage());
+        $contactSyncStatus = 'error';
+    }
+}
+
 $autoReplyStatus = 'skipped';
 $engineFile = $baseDir . '/auto_reply_engine.php';
 $isTeacherContact = false;
@@ -301,7 +343,8 @@ echo json_encode([
         'chat_saved' => $chatMessageId !== null && $chatMessageId !== 0,
         'room'          => $routingRoom,
         'auto_reply'    => $autoReplyStatus,
-        'auto_followup' => $autoFollowupStatus ?? 'skipped'
+        'auto_followup' => $autoFollowupStatus ?? 'skipped',
+        'contact_sync'  => $contactSyncStatus
     ]
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 
