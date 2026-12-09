@@ -6,9 +6,7 @@ require_once __DIR__ . '/../lib/google-contacts-client.php';
 
 $crmTitle = 'Google Contacts';
 
-crmGoogleContactsEnsureSchema($conn);
-$cfg = crmGoogleContactsGetConfig($conn);
-
+$cfg = ['enabled' => 0, 'bridge_url' => '', 'bridge_secret' => ''];
 $counts = [
     'total' => 0,
     'synced' => 0,
@@ -18,6 +16,8 @@ $counts = [
 ];
 $gcLoadError = '';
 try {
+    crmGoogleContactsEnsureSchema($conn);
+    $cfg = crmGoogleContactsGetConfig($conn);
     $countRes = $conn->query("SELECT sync_status, COUNT(*) AS cnt FROM crm_contact_sync GROUP BY sync_status");
     if ($countRes) {
         while ($row = $countRes->fetch_assoc()) {
