@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/bootstrap.php';
 
 $page = $_GET['page'] ?? 'home';
-$allowedPages = ['home', 'chat', 'templates', 'auto-reply', 'manage-groups', 'analytics', 'reminder', 'reminder-pembayaran', 'reminder-csv', 'reminder-pengajar', 'reminder-promosi', 'reminder-peserta', 'reminder-retention', 'plotting', 'more', 'activity', 'group', 'group-schedules', 'triggers', 'automation-followup', 'cek-lanjut'];
+$allowedPages = ['home', 'chat', 'templates', 'auto-reply', 'manage-groups', 'analytics', 'reminder', 'reminder-pembayaran', 'reminder-csv', 'reminder-pengajar', 'reminder-promosi', 'reminder-peserta', 'reminder-retention', 'plotting', 'more', 'activity', 'group', 'group-schedules', 'triggers', 'automation-followup', 'cek-lanjut', 'google-contacts'];
 if (!in_array($page, $allowedPages, true)) $page = 'home';
 
 // Handle AJAX actions for cek-lanjut before any HTML is emitted
@@ -23,6 +23,9 @@ if ($page === 'automation-followup' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($page === 'manage-groups' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     require __DIR__ . '/pages/manage-groups.php';
     exit;
+}
+if ($page === 'google-contacts' && ($_SERVER['REQUEST_METHOD'] === 'POST' || (string)($_GET['export'] ?? '') === 'vcf')) {
+    require __DIR__ . '/actions/google-contacts.php';
 }
 
 $pageFile = __DIR__ . '/pages/' . $page . '.php';
@@ -79,6 +82,9 @@ if ($crmMaxLogResult && ($crmMaxLogRow = $crmMaxLogResult->fetch_assoc())) {
     <?php endif; ?>
     <?php if ($page === 'cek-lanjut'): ?>
         <link rel="stylesheet" href="assets/css/cek-lanjut.css?v=<?= filemtime(__DIR__ . '/assets/css/cek-lanjut.css') ?>">
+    <?php endif; ?>
+    <?php if ($page === 'google-contacts'): ?>
+        <link rel="stylesheet" href="assets/css/google-contacts.css?v=<?= filemtime(__DIR__ . '/assets/css/google-contacts.css') ?>">
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/workspace-core.css?v=<?= filemtime(__DIR__ . '/assets/css/workspace-core.css') ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">

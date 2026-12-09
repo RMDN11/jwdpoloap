@@ -11,6 +11,7 @@ $items = [
     ['title' => 'Analytics', 'description' => 'Baca data prospek & kualitas lead', 'icon' => 'fa-solid fa-chart-line', 'href' => 'index.php?page=analytics'],
     ['title' => 'Plotting', 'description' => 'Bandingkan CSV antar batch', 'icon' => 'fa-solid fa-code-compare', 'href' => 'index.php?page=plotting'],
     ['title' => 'Konfirmasi Lanjut', 'description' => 'Tandai peserta lanjut atau tidak & alasan', 'icon' => 'fa-solid fa-user-xmark', 'href' => 'index.php?page=cek-lanjut'],
+    ['title' => 'Google Contacts', 'description' => 'Auto-save nomor baru ke Google Contacts & export vCard', 'icon' => 'fa-solid fa-address-book', 'href' => 'index.php?page=google-contacts'],
 ];
 ?>
 <section class="page-head">
