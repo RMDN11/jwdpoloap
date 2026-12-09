@@ -4,11 +4,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/google-contacts.php';
 require_once __DIR__ . '/../lib/google-contacts-client.php';
 
-if (!crmGoogleContactsEnsureSchema($conn)) {
-    $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Gagal menyiapkan tabel Google Contacts.'];
-    header('Location: index.php?page=google-contacts');
-    exit;
-}
+try {
+    if (!crmGoogleContactsEnsureSchema($conn)) {
+        $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Gagal menyiapkan tabel Google Contacts.'];
+        header('Location: index.php?page=google-contacts');
+        exit;
+    }
 
 $isExportGet = ($_SERVER['REQUEST_METHOD'] === 'GET' && (string)($_GET['export'] ?? '') === 'vcf');
 $action = $isExportGet ? 'export_vcf' : (string)($_POST['gc_action'] ?? '');
@@ -94,6 +95,9 @@ if ($action === 'save_config') {
         $proc['synced'] ?? 0,
         $proc['failed'] ?? 0
     )];
+}
+} catch (\Throwable $e) {
+    $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Error: ' . $e->getMessage()];
 }
 
 header('Location: index.php?page=google-contacts');
