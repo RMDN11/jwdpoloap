@@ -29,9 +29,9 @@ if ($action === 'export_vcf') {
         $statusFilter = 'all';
     }
 
-    $sql = "SELECT * FROM crm_contact_sync";
+    $sql = "SELECT * FROM crm_google_contacts";
     if ($statusFilter !== 'all') {
-        $sql .= " WHERE sync_status = '" . $conn->real_escape_string($statusFilter) . "'";
+        $sql .= " WHERE status = '" . $conn->real_escape_string($statusFilter) . "'";
     }
     $sql .= " ORDER BY id DESC LIMIT 2000";
 
@@ -81,7 +81,7 @@ if ($action === 'save_config') {
         $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'ID kontak tidak valid.'];
     }
 } elseif ($action === 'retry_failed') {
-    $conn->query("UPDATE crm_contact_sync SET sync_status = 'pending', last_error = NULL WHERE sync_status = 'failed'");
+    $conn->query("UPDATE crm_google_contacts SET status = 'pending', last_error = NULL WHERE status = 'failed'");
     $proc = crmContactSyncProcessPendingQueue($conn, 25);
     $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf('Retry failed selesai: %d synced, %d failed.', $proc['synced'] ?? 0, $proc['failed'] ?? 0)];
 } elseif ($action === 'backfill') {

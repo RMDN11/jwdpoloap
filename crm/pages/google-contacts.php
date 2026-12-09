@@ -18,10 +18,10 @@ $gcLoadError = '';
 try {
     crmContactSyncEnsureTables($conn);
     $cfg = crmContactSyncGetConfig($conn);
-    $countRes = $conn->query("SELECT sync_status, COUNT(*) AS cnt FROM crm_contact_sync GROUP BY sync_status");
+    $countRes = $conn->query("SELECT status, COUNT(*) AS cnt FROM crm_google_contacts GROUP BY status");
     if ($countRes) {
         while ($row = $countRes->fetch_assoc()) {
-            $st = (string)($row['sync_status'] ?? '');
+            $st = (string)($row['status'] ?? '');
             $cnt = (int)($row['cnt'] ?? 0);
             $counts['total'] += $cnt;
             if (isset($counts[$st])) {
@@ -41,9 +41,9 @@ if (!in_array($statusFilter, $allowedStatuses, true)) {
 
 $logs = [];
 try {
-    $sql = "SELECT * FROM crm_contact_sync";
+    $sql = "SELECT * FROM crm_google_contacts";
     if ($statusFilter !== 'all') {
-        $sql .= " WHERE sync_status = '" . $conn->real_escape_string($statusFilter) . "'";
+        $sql .= " WHERE status = '" . $conn->real_escape_string($statusFilter) . "'";
     }
     $sql .= " ORDER BY id DESC LIMIT 100";
 
@@ -183,14 +183,14 @@ $csrf = crmCsrfToken();
                     <tr><td colspan="6" style="color:#64748b;">Belum ada data sinkronisasi.</td></tr>
                 <?php else: ?>
                     <?php foreach ($logs as $row): ?>
-                        <?php $st = (string)($row['sync_status'] ?? 'pending'); ?>
+                        <?php $st = (string)($row['status'] ?? 'pending'); ?>
                         <tr>
                             <td>#<?= (int)$row['id'] ?></td>
                             <td>
-                                <strong><?= htmlspecialchars((string)($row['contact_name'] ?? '')) ?></strong><br>
-                                <small style="color:#64748b;"><?= htmlspecialchars((string)($row['label_name'] ?? '')) ?></small>
+                                <strong><?= htmlspecialchars((string)($row['push_name'] ?? '')) ?></strong><br>
+                                <small style="color:#64748b;"><?= htmlspecialchars((string)($row['contact_label'] ?? '')) ?></small>
                             </td>
-                            <td><?= htmlspecialchars((string)($row['phone_e164'] ?? '')) ?></td>
+                            <td><?= htmlspecialchars((string)($row['nowa'] ?? '')) ?></td>
                             <td><span class="gc-badge gc-badge-<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($st) ?></span></td>
                             <td style="max-width:240px; word-break:break-word; color:#991b1b;"><?= htmlspecialchars((string)($row['last_error'] ?? '')) ?></td>
                             <td>
