@@ -660,7 +660,7 @@ if ($tab !== 'queue') {
                                                         <input type="hidden" name="action" value="save_google_contact">
                                                         <input type="hidden" name="nowa" value="<?= htmlspecialchars($item['nowa']) ?>">
                                                         <input type="hidden" name="nama" value="<?= htmlspecialchars($item['nama']) ?>">
-                                                        <button type="submit" class="btn-copy-wa" title="Simpan kontak pendaftar ke Google Contacts" style="color:#166534;">
+                                                        <button type="submit" title="Simpan kontak pendaftar ke Google Contacts" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
                                                             <i class="fa-solid fa-address-book"></i> Simpan Kontak
                                                         </button>
                                                     </form>
