@@ -414,6 +414,33 @@ switch ($action) {
         crmAutoRedirect('queue', $returnUrl);
         break;
 
+    case 'save_google_contact':
+        require_once __DIR__ . '/../config/google-contacts.php';
+        require_once __DIR__ . '/../lib/google-contacts-client.php';
+
+        $nowa = trim((string)($_POST['nowa'] ?? ''));
+        $nama = trim((string)($_POST['nama'] ?? ''));
+        if ($nowa === '') {
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Nomor WhatsApp pendaftar tidak boleh kosong.'];
+            crmAutoRedirect('prospects', $returnUrl);
+        }
+
+        crmGoogleContactsEnsureSchema($conn);
+        $enq = crmGoogleContactsEnqueue($conn, $nowa, $nama, 'automation_followup');
+        if (empty($enq['ok'])) {
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . (string)($enq['reason'] ?? 'nomor tidak valid atau bukan pendaftar.')];
+            crmAutoRedirect('prospects', $returnUrl);
+        }
+
+        $proc = crmGoogleContactsProcessPending($conn, 1);
+        if (($proc['synced'] ?? 0) > 0) {
+            $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak ' . ($nama !== '' ? $nama : $nowa) . ' berhasil disimpan ke Google Contacts.'];
+        } else {
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak masuk antrean, namun sinkronisasi ke Google Contacts belum berhasil. Cek konfigurasi di More -> Google Contacts.'];
+        }
+        crmAutoRedirect('prospects', $returnUrl);
+        break;
+
     case 'save_sleep_settings':
         $enabled = isset($_POST['sleep_hours_enabled']) ? '1' : '0';
         $start = trim((string)($_POST['sleep_start'] ?? '21:30'));

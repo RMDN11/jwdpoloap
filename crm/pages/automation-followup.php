@@ -654,6 +654,16 @@ if ($tab !== 'queue') {
                                                     <button type="button" class="btn-copy-wa" onclick="crmCopyWaNumber('<?= htmlspecialchars(crmProspectNormalizeNumber($item['nowa'])) ?>', this)" title="Salin nomor WhatsApp">
                                                         <i class="fa-regular fa-copy"></i>
                                                     </button>
+                                                    <form action="index.php?page=automation-followup" method="POST" style="margin: 0; display: inline-flex;">
+                                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                        <input type="hidden" name="return_url" value="<?= $currentUrl ?>">
+                                                        <input type="hidden" name="action" value="save_google_contact">
+                                                        <input type="hidden" name="nowa" value="<?= htmlspecialchars($item['nowa']) ?>">
+                                                        <input type="hidden" name="nama" value="<?= htmlspecialchars($item['nama']) ?>">
+                                                        <button type="submit" class="btn-copy-wa" title="Simpan kontak pendaftar ke Google Contacts" style="color:#166534;">
+                                                            <i class="fa-solid fa-address-book"></i> Simpan Kontak
+                                                        </button>
+                                                    </form>
                                                 </div>
                                             </div>
                                         </div>
