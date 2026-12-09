@@ -420,7 +420,7 @@ switch ($action) {
 
         $nowa = trim((string)($_POST['nowa'] ?? ''));
         $nama = trim((string)($_POST['nama'] ?? ''));
-        $saveMode = trim((string)($_POST['save_mode'] ?? 'default'));
+        $customLabel = trim((string)($_POST['custom_label'] ?? ''));
         if ($nowa === '') {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Nomor WhatsApp pendaftar tidak boleh kosong.'];
             crmAutoRedirect('prospects', $returnUrl);
@@ -433,17 +433,14 @@ switch ($action) {
             crmAutoRedirect('prospects', $returnUrl);
         }
 
-        if ($saveMode === 'with_name' && $nama !== '' && !empty($enq['id'])) {
+        if ($customLabel !== '' && !empty($enq['id'])) {
             $syncId = (int)$enq['id'];
-            $baseLabel = (string)($enq['label'] ?? '');
-            if ($baseLabel !== '') {
-                $newLabel = mb_substr($baseLabel . ' ' . $nama, 0, 32);
-                $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ? WHERE id = ?");
-                if ($stmtLbl) {
-                    $stmtLbl->bind_param('si', $newLabel, $syncId);
-                    $stmtLbl->execute();
-                    $stmtLbl->close();
-                }
+            $newLabel = mb_substr($customLabel, 0, 32);
+            $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ? WHERE id = ?");
+            if ($stmtLbl) {
+                $stmtLbl->bind_param('si', $newLabel, $syncId);
+                $stmtLbl->execute();
+                $stmtLbl->close();
             }
         }
 

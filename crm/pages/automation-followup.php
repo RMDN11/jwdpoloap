@@ -676,19 +676,9 @@ if ($tab !== 'queue') {
                                                     <button type="button" class="btn-copy-wa" onclick="crmCopyWaNumber('<?= htmlspecialchars(crmProspectNormalizeNumber($item['nowa'])) ?>', this)" title="Salin nomor WhatsApp">
                                                         <i class="fa-regular fa-copy"></i>
                                                     </button>
-                                                    <form action="index.php?page=automation-followup" method="POST" style="margin: 0; display: inline-flex; gap: 4px; align-items: center;">
-                                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                                                        <input type="hidden" name="return_url" value="<?= $currentUrl ?>">
-                                                        <input type="hidden" name="action" value="save_google_contact">
-                                                        <input type="hidden" name="nowa" value="<?= htmlspecialchars($item['nowa']) ?>">
-                                                        <input type="hidden" name="nama" value="<?= htmlspecialchars($item['nama']) ?>">
-                                                        <button type="submit" name="save_mode" value="default" title="Simpan kontak dengan label default (mis. P1 DES/26)" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-                                                            <i class="fa-solid fa-address-book"></i> Simpan
-                                                        </button>
-                                                        <button type="submit" name="save_mode" value="with_name" title="Simpan kontak dengan label + nama asli (mis. P1 DES/26 <?= htmlspecialchars($item['nama']) ?>)" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-                                                            <i class="fa-solid fa-user-plus"></i> + Nama
-                                                        </button>
-                                                    </form>
+                                                    <button type="button" onclick="crmOpenSaveContactModal('<?= htmlspecialchars($item['nowa'], ENT_QUOTES) ?>', '<?= htmlspecialchars($item['nama'], ENT_QUOTES) ?>')" title="Simpan kontak pendaftar ke Google Contacts" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                                                        <i class="fa-solid fa-address-book"></i> Simpan Kontak
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -2209,3 +2199,59 @@ if ($tab !== 'queue') {
     });
     </script>
 </div>
+
+<div id="crmSaveContactModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.5);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 25px -5px rgba(0,0,0,0.15);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:16px;color:#0f172a;">Simpan ke Google Contacts</h3>
+            <button type="button" onclick="crmCloseSaveContactModal()" style="border:none;background:none;font-size:18px;cursor:pointer;color:#64748b;">&times;</button>
+        </div>
+        <form action="index.php?page=automation-followup" method="POST">
+            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="return_url" value="<?= $currentUrl ?>">
+            <input type="hidden" name="action" value="save_google_contact">
+            <input type="hidden" name="nowa" id="gcModalNowa" value="">
+            <input type="hidden" name="nama" id="gcModalNama" value="">
+
+            <div style="font-size:12px;color:#64748b;margin-bottom:10px;">
+                Nomor: <strong id="gcModalPhoneDisplay" style="color:#0f172a;"></strong><br>
+                Nama WA: <strong id="gcModalWaDisplay" style="color:#0f172a;"></strong>
+            </div>
+
+            <div style="margin-bottom:10px;">
+                <label for="gcModalCustomLabel" style="display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px;">Nama / Label Kontak (maks. 32 karakter)</label>
+                <input type="text" id="gcModalCustomLabel" name="custom_label" maxlength="32" placeholder="Kosongkan untuk default (mis. P1 DES/26)" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;box-sizing:border-box;">
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+                <button type="button" onclick="document.getElementById('gcModalCustomLabel').value=''" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:600;cursor:pointer;">Default (Otomatis)</button>
+                <button type="button" id="gcBtnUseWaName" onclick="crmUseWaNameInModal()" style="padding:5px 10px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;cursor:pointer;">Gunakan Nama WA</button>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+                <button type="button" onclick="crmCloseSaveContactModal()" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer;">Batal</button>
+                <button type="submit" style="padding:8px 14px;border-radius:8px;border:none;background:#166534;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Simpan Kontak</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function crmOpenSaveContactModal(nowa, nama) {
+    document.getElementById('gcModalNowa').value = nowa || '';
+    document.getElementById('gcModalNama').value = nama || '';
+    document.getElementById('gcModalPhoneDisplay').textContent = nowa || '-';
+    document.getElementById('gcModalWaDisplay').textContent = nama || '-';
+    document.getElementById('gcModalCustomLabel').value = '';
+    document.getElementById('crmSaveContactModal').style.display = 'flex';
+}
+function crmCloseSaveContactModal() {
+    document.getElementById('crmSaveContactModal').style.display = 'none';
+}
+function crmUseWaNameInModal() {
+    var nama = document.getElementById('gcModalNama').value || '';
+    var d = new Date();
+    var months = ['JAN','FEB','MAR','APR','MEI','JUN','JUL','AGU','SEP','OKT','NOV','DES'];
+    var prefix = 'P1 ' + months[d.getMonth()] + '/' + String(d.getFullYear()).slice(-2);
+    document.getElementById('gcModalCustomLabel').value = (prefix + ' ' + nama).trim().slice(0, 32);
+}
+</script>
