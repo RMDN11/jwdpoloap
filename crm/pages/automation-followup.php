@@ -645,7 +645,29 @@ if ($tab !== 'queue') {
                                                 <?= htmlspecialchars(mb_strtoupper(mb_substr($item['nama'], 0, 1))) ?>
                                             </div>
                                             <div class="crm-contact-info">
-                                                <span class="crm-contact-name"><?= htmlspecialchars($item['nama']) ?></span>
+                                                <?php
+                                                    $gcNorm = crmProspectNormalizeNumber($item['nowa']);
+                                                    if (!isset($gcSavedMap)) {
+                                                        $gcSavedMap = [];
+                                                        try {
+                                                            $gcRes = $conn->query("SELECT nowa, contact_label, status FROM crm_google_contacts");
+                                                            if ($gcRes) {
+                                                                while ($gcRow = $gcRes->fetch_assoc()) {
+                                                                    $gcSavedMap[crmProspectNormalizeNumber((string)$gcRow['nowa'])] = $gcRow;
+                                                                }
+                                                            }
+                                                        } catch (\Throwable $e) {
+                                                            $gcSavedMap = [];
+                                                        }
+                                                    }
+                                                    $gcSaved = $gcSavedMap[$gcNorm] ?? null;
+                                                ?>
+                                                <span class="crm-contact-name">
+                                                    <?= htmlspecialchars($item['nama']) ?>
+                                                    <?php if ($gcSaved && !empty($gcSaved['contact_label'])): ?>
+                                                        <span style="font-size:11px;font-weight:600;color:<?= ($gcSaved['status'] ?? '') === 'synced' ? '#166534' : '#64748b' ?>;">(<?= htmlspecialchars((string)$gcSaved['contact_label']) ?>)</span>
+                                                    <?php endif; ?>
+                                                </span>
                                                 <div class="crm-contact-wa-wrap">
                                                     <a href="https://wa.me/<?= htmlspecialchars(crmProspectNormalizeNumber($item['nowa'])) ?>" target="_blank" rel="noopener noreferrer" class="crm-contact-wa" title="Buka obrolan di WhatsApp">
                                                         <i class="fa-brands fa-whatsapp"></i>
