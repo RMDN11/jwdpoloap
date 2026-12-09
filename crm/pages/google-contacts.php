@@ -16,16 +16,21 @@ $counts = [
     'failed' => 0,
     'skipped' => 0,
 ];
-$countRes = $conn->query("SELECT sync_status, COUNT(*) AS cnt FROM crm_contact_sync GROUP BY sync_status");
-if ($countRes) {
-    while ($row = $countRes->fetch_assoc()) {
-        $st = (string)($row['sync_status'] ?? '');
-        $cnt = (int)($row['cnt'] ?? 0);
-        $counts['total'] += $cnt;
-        if (isset($counts[$st])) {
-            $counts[$st] = $cnt;
+$gcLoadError = '';
+try {
+    $countRes = $conn->query("SELECT sync_status, COUNT(*) AS cnt FROM crm_contact_sync GROUP BY sync_status");
+    if ($countRes) {
+        while ($row = $countRes->fetch_assoc()) {
+            $st = (string)($row['sync_status'] ?? '');
+            $cnt = (int)($row['cnt'] ?? 0);
+            $counts['total'] += $cnt;
+            if (isset($counts[$st])) {
+                $counts[$st] = $cnt;
+            }
         }
     }
+} catch (\Throwable $e) {
+    $gcLoadError = $e->getMessage();
 }
 
 $statusFilter = (string)($_GET['status'] ?? 'all');
@@ -34,17 +39,23 @@ if (!in_array($statusFilter, $allowedStatuses, true)) {
     $statusFilter = 'all';
 }
 
-$sql = "SELECT * FROM crm_contact_sync";
-if ($statusFilter !== 'all') {
-    $sql .= " WHERE sync_status = '" . $conn->real_escape_string($statusFilter) . "'";
-}
-$sql .= " ORDER BY id DESC LIMIT 100";
-
 $logs = [];
-$logRes = $conn->query($sql);
-if ($logRes) {
-    while ($row = $logRes->fetch_assoc()) {
-        $logs[] = $row;
+try {
+    $sql = "SELECT * FROM crm_contact_sync";
+    if ($statusFilter !== 'all') {
+        $sql .= " WHERE sync_status = '" . $conn->real_escape_string($statusFilter) . "'";
+    }
+    $sql .= " ORDER BY id DESC LIMIT 100";
+
+    $logRes = $conn->query($sql);
+    if ($logRes) {
+        while ($row = $logRes->fetch_assoc()) {
+            $logs[] = $row;
+        }
+    }
+} catch (\Throwable $e) {
+    if ($gcLoadError === '') {
+        $gcLoadError = $e->getMessage();
     }
 }
 
@@ -58,6 +69,13 @@ $csrf = crmCsrfToken();
     <h1>Google Contacts Auto-Save</h1>
     <p>Simpan otomatis nomor WhatsApp baru ke Google Contacts akun <strong>hanrmdn11@gmail.com</strong> dengan label bulanan.</p>
 </section>
+
+<?php if ($gcLoadError !== ''): ?>
+    <div class="crm-flash error" style="margin-bottom:14px;">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span><?= htmlspecialchars($gcLoadError) ?></span>
+    </div>
+<?php endif; ?>
 
 <div class="gc-grid">
     <div class="gc-stat-card"><span>Total Antrean</span><strong><?= $counts['total'] ?></strong></div>
