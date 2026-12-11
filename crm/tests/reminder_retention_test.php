@@ -198,9 +198,13 @@ $checks['tutor WA link carries prefilled message'] =
     crmRetentionWaLink('0812-3456-7890', "Halo Ustadz\nRekap") === 'https://wa.me/6281234567890?text=Halo%20Ustadz%0ARekap';
 $checks['tutor without WhatsApp has no link'] =
     crmRetentionWaLink('', 'Halo') === '';
-$checks['tutor message for full retention has no follow up request'] =
-    str_contains(crmRetentionBuildTutorMessage('AK 2', [['name' => 'A', 'target_wa' => '0811']], []), 'Retention: 100%')
-    && !str_contains(crmRetentionBuildTutorMessage('AK 2', [['name' => 'A', 'target_wa' => '0811']], []), 'follow up');
+$checks['tutor message closes with thanks, doa, and hope for next period'] =
+    str_contains($tutorMessage, 'Jazakumullahu khairan')
+    && str_contains($tutorMessage, 'Semoga Allah membalas')
+    && str_ends_with($tutorMessage, 'lebih baik lagi. Aamiin.')
+    && !str_contains($tutorMessage, 'follow up');
+$checks['tutor message for full retention shows 100 percent'] =
+    str_contains(crmRetentionBuildTutorMessage('AK 2', [['name' => 'A', 'target_wa' => '0811']], []), 'Retention: 100%');
 $checks['retention rate keeps one decimal when needed'] =
     crmRetentionFormatRate(2 / 3 * 100) === '66,7';
 

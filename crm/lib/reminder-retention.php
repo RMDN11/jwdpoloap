@@ -341,9 +341,9 @@ function crmRetentionBuildTutorMessage(string $ak, array $continued, array $notC
     }
 
     $lines[] = '';
-    $lines[] = $notContinued
-        ? 'Mohon dibantu follow up peserta yang tidak lanjut. Jazakallahu khairan.'
-        : 'Jazakallahu khairan atas bimbingannya.';
+    $lines[] = 'Jazakumullahu khairan atas kesabaran dan kesungguhannya membimbing para peserta selama periode ini. Semoga Allah membalas setiap huruf yang diajarkan dengan pahala yang terus mengalir, serta memberkahi waktu, kesehatan, dan keluarganya.';
+    $lines[] = '';
+    $lines[] = "Semoga di periode berikutnya semakin banyak peserta yang istiqamah melanjutkan belajar Al-Qur'an, dan halaqoh kita menjadi lebih baik lagi. Aamiin.";
 
     return implode("\n", $lines);
 }
