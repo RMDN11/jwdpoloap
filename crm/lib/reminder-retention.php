@@ -243,6 +243,111 @@ function crmRetentionCompare(array $previous, array $current): array
     ];
 }
 
+/**
+ * Link wa.me ke satu nomor, opsional dengan teks pesan yang sudah terisi,
+ * supaya admin bisa menghubungi tutor langsung dari WhatsApp pribadinya.
+ */
+function crmRetentionWaLink(string $number, string $text = ''): string
+{
+    $digits = crmReminderCsvNormalizeWa($number);
+    if ($digits === '') {
+        return '';
+    }
+
+    return 'https://wa.me/' . $digits . ($text !== '' ? '?text=' . rawurlencode($text) : '');
+}
+
+/**
+ * Tutor per AK dari tabel pengampu: [group_key => [['nama' => ..., 'nowa' => ...], ...]].
+ */
+function crmRetentionLoadTutors(mysqli $conn): array
+{
+    $tutors = [];
+    $result = $conn->query("SELECT nama, nowa, halaqoh FROM pengampu ORDER BY nama ASC");
+    if (!$result) {
+        return $tutors;
+    }
+
+    while ($row = $result->fetch_assoc()) {
+        $groupKey = crmRetentionNormalizeGroup((string)($row['halaqoh'] ?? ''));
+        $name = trim((string)($row['nama'] ?? ''));
+        if ($groupKey === '' || $name === '') {
+            continue;
+        }
+        $tutors[$groupKey][] = [
+            'nama' => $name,
+            'nowa' => crmReminderCsvNormalizeWa((string)($row['nowa'] ?? '')),
+        ];
+    }
+
+    return $tutors;
+}
+
+function crmRetentionFormatRate(float $rate): string
+{
+    $text = number_format($rate, 1, ',', '');
+
+    return str_ends_with($text, ',0') ? substr($text, 0, -2) : $text;
+}
+
+/**
+ * Pesan rekap retention satu AK untuk tutor: ringkasan angka, daftar lanjut,
+ * dan daftar tidak lanjut. Peserta hanya ditulis namanya, tanpa nomor WA.
+ * {nama} dibiarkan sebagai placeholder untuk nama tutor.
+ */
+function crmRetentionBuildTutorMessage(string $ak, array $continued, array $notContinued): string
+{
+    $clean = static fn(array $records): array => array_values(array_filter(
+        $records,
+        static fn(array $record): bool => trim((string)($record['name'] ?? '')) !== ''
+    ));
+    $continued = $clean($continued);
+    $notContinued = $clean($notContinued);
+
+    $continuedCount = count($continued);
+    $notContinuedCount = count($notContinued);
+    $total = $continuedCount + $notContinuedCount;
+    $rate = $total > 0 ? ($continuedCount / $total) * 100 : 0.0;
+
+    $lines = [
+        "Assalamu'alaikum {nama}",
+        '',
+        'Izin menginformasikan rekap retention ' . $ak . ' untuk periode berikutnya.',
+        '',
+        '*Ringkasan*',
+        'Total peserta: ' . $total,
+        'Lanjut: ' . $continuedCount,
+        'Tidak lanjut: ' . $notContinuedCount,
+        'Retention: ' . crmRetentionFormatRate($rate) . '%',
+        '',
+        '*Lanjut (' . $continuedCount . ')*',
+    ];
+
+    if (!$continued) {
+        $lines[] = '-';
+    }
+    foreach ($continued as $index => $record) {
+        $lines[] = ($index + 1) . '. ' . trim((string)$record['name']);
+    }
+
+    $lines[] = '';
+    $lines[] = '*Tidak lanjut (' . $notContinuedCount . ')*';
+
+    if (!$notContinued) {
+        $lines[] = 'Alhamdulillah semua peserta lanjut.';
+    }
+    foreach ($notContinued as $index => $record) {
+        $lines[] = ($index + 1) . '. ' . trim((string)$record['name']);
+    }
+
+    $lines[] = '';
+    $lines[] = $notContinued
+        ? 'Mohon dibantu follow up peserta yang tidak lanjut. Jazakallahu khairan.'
+        : 'Jazakallahu khairan atas bimbingannya.';
+
+    return implode("\n", $lines);
+}
+
 function crmRetentionExtractTemplateFromLogMessage(string $message): string
 {
     if (preg_match('/^\[REMINDER\] \[TERKIRIM\] \[TEMPLATE\] (.*?) \| /', $message, $matches)) {

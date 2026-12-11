@@ -473,6 +473,14 @@ $rateClass = $rate >= $threshold ? 'good' : 'bad';
                         <span></span>
                     </div>
 
+                    <?php
+                    try {
+                        $retentionTutors = crmRetentionLoadTutors($conn);
+                    } catch (Throwable $e) {
+                        error_log('CRM retention tutor list failed: ' . $e->getMessage());
+                        $retentionTutors = [];
+                    }
+                    ?>
                     <?php foreach ($analysis['breakdown'] as $item):
                         $groupKey = crmRetentionNormalizeGroup((string)$item['group']);
                         $continuedForGroup = [];
@@ -520,6 +528,34 @@ $rateClass = $rate >= $threshold ? 'good' : 'bad';
                                 'halaqoh' => (string)$item['group'],
                             ]);
                         ?>
+                        <?php
+                            $groupTutors = $retentionTutors[$groupKey] ?? [];
+                            $groupTutorMessage = crmRetentionBuildTutorMessage((string)$item['group'], $continuedForGroup, $notContinuedForGroup);
+                        ?>
+                        <div class="retention-tutor-bar">
+                            <span class="retention-tutor-bar-label"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i> Tutor</span>
+                            <?php if (!$groupTutors): ?>
+                                <span class="retention-tutor-empty">Tutor AK ini belum terdaftar di data pengajar.</span>
+                            <?php else: ?>
+                                <?php foreach ($groupTutors as $tutor):
+                                    $tutorWaLink = crmRetentionWaLink(
+                                        (string)$tutor['nowa'],
+                                        str_replace('{nama}', (string)$tutor['nama'], $groupTutorMessage)
+                                    );
+                                ?>
+                                    <span class="retention-tutor-chip">
+                                        <strong><?= htmlspecialchars((string)$tutor['nama']) ?></strong>
+                                        <?php if ($tutorWaLink !== ''): ?>
+                                            <a class="retention-wa-link" href="<?= htmlspecialchars($tutorWaLink, ENT_QUOTES) ?>" target="_blank" rel="noopener noreferrer" title="Buka chat WhatsApp ke tutor ini dengan rekap retention sudah terisi">
+                                                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>Hubungi via WA</span>
+                                            </a>
+                                        <?php else: ?>
+                                            <small>Nomor WA tidak tersedia</small>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
                         <div class="retention-detail-columns">
                                 <div class="retention-detail-panel continued">
                                     <div class="retention-detail-panel-head">
@@ -552,7 +588,7 @@ $rateClass = $rate >= $threshold ? 'good' : 'bad';
                                             <small><?= count($notContinuedForGroup) ?> peserta</small>
                                         </div>
                                         <div class="retention-detail-panel-actions">
-                                            <?php if ($notContinuedForGroup): ?>
+                                            <?php if ($continuedForGroup || $notContinuedForGroup): ?>
                                                 <form method="post" action="actions/reminder-retention-tutor-send.php" class="retention-send-tutor-form" data-retention-tutor-send>
                                                     <input type="hidden" name="csrf" value="<?= htmlspecialchars(crmCsrfToken()) ?>">
                                                     <input type="hidden" name="previous_source" value="<?= htmlspecialchars($previousSource, ENT_QUOTES) ?>">
@@ -560,7 +596,7 @@ $rateClass = $rate >= $threshold ? 'good' : 'bad';
                                                     <input type="hidden" name="retention_ak" value="<?= htmlspecialchars((string)$item['group'], ENT_QUOTES) ?>">
                                                     <input type="hidden" name="open_groups" data-retention-tutor-open-groups value="<?= htmlspecialchars((string)($_GET['open_groups'] ?? '[]'), ENT_QUOTES) ?>">
                                                     <input type="hidden" name="scroll_y" data-retention-tutor-scroll-y value="<?= (int)($_GET['scroll_y'] ?? 0) ?>">
-                                                    <button class="retention-send-tutor-btn" type="submit" title="Kirim langsung daftar peserta tidak lanjut ke tutor">
+                                                    <button class="retention-send-tutor-btn" type="submit" title="Kirim rekap retention (lanjut dan tidak lanjut) ke tutor lewat sistem">
                                                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                                                         <span>Kirim ke Tutor</span>
                                                     </button>
@@ -961,7 +997,7 @@ $rateClass = $rate >= $threshold ? 'good' : 'bad';
             }
 
             const button = form.querySelector('button[type="submit"]');
-            if (!window.confirm('Kirim daftar peserta tidak lanjut ke semua tutor AK ini sekarang?')) {
+            if (!window.confirm('Kirim rekap retention (peserta lanjut dan tidak lanjut) ke semua tutor AK ini sekarang?')) {
                 event.preventDefault();
                 return;
             }

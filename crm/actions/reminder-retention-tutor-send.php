@@ -47,32 +47,17 @@ try {
     ));
 
     $comparison = crmRetentionCompare($previous, $current);
-    $notContinued = array_values(array_filter(
-        $comparison['not_continued'] ?? [],
-        static fn(array $record): bool => trim((string)($record['name'] ?? '')) !== ''
-    ));
+    $hasName = static fn(array $record): bool => trim((string)($record['name'] ?? '')) !== '';
+    $continued = array_values(array_filter($comparison['continued'] ?? [], $hasName));
+    $notContinued = array_values(array_filter($comparison['not_continued'] ?? [], $hasName));
 
-    if (!$notContinued) {
-        $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Tidak ada peserta yang tidak lanjut pada AK ini.'];
+    if (!$continued && !$notContinued) {
+        $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Tidak ada peserta pada AK ini.'];
         header('Location: ' . $redirect);
         exit;
     }
 
-    $names = array_map(static fn(array $record): string => trim((string)$record['name']), $notContinued);
-    $nameLines = array_map(static fn(string $name): string => '• ' . $name, $names);
-
-    $message = "Assalamu'alaikum {nama}
-
-"
-        . 'Izin menginformasikan ' . count($names) . ' peserta yang tidak melanjutkan pada periode berikutnya dari '
-        . $retentionAk . ' dari total ' . count($previous) . ":
-
-"
-        . implode("
-", $nameLines)
-        . "
-
-Mohon dibantu follow up bila diperlukan. Jazakallahu khairan.";
+    $message = crmRetentionBuildTutorMessage($retentionAk, $continued, $notContinued);
 
     $result = $conn->query("SELECT id, nama, nowa, halaqoh FROM pengampu WHERE nowa IS NOT NULL AND nowa <> '' ORDER BY nama ASC");
     $targets = [];
@@ -116,12 +101,8 @@ Mohon dibantu follow up bila diperlukan. Jazakallahu khairan.";
             continue;
         }
 
-        // Placeholder support & Spintax anti-ban otomatis
-        $personalMessage = crmResolveReminderMessage($message, [
-            'nama' => $name,
-            'nowa' => $number,
-            'halaqoh' => $retentionAk,
-        ]);
+        // Teks sama persis dengan tombol "Hubungi via WA" di halaman retention.
+        $personalMessage = str_replace('{nama}', $name, $message);
 
         $payload = json_encode([
             'recipient_type' => 'individual',
@@ -180,7 +161,7 @@ Mohon dibantu follow up bila diperlukan. Jazakallahu khairan.";
     if ($logStmt) $logStmt->close();
     if ($historyStmt) $historyStmt->close();
 
-    $flash = $success . ' tutor ' . $retentionAk . ' berhasil dikirimi reminder.';
+    $flash = $success . ' tutor ' . $retentionAk . ' berhasil dikirimi rekap retention.';
     if ($failed) {
         $flash .= ' ' . $failed . ' gagal' . ($errors ? ': ' . implode(', ', array_slice($errors, 0, 5)) : '') . '.';
     }

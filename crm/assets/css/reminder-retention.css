@@ -455,3 +455,15 @@
     cursor:wait;
 }
 
+
+/* Baris tutor per AK + tombol hubungi tutor langsung via WhatsApp. */
+.retention-tutor-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid #edf2ef;background:#fbfdfc}
+.retention-tutor-bar-label{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#829089}
+.retention-tutor-bar-label i{margin-right:3px;color:#168044}
+.retention-tutor-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 5px 4px 10px;border:1px solid #e4ebe7;border-radius:999px;background:#fff}
+.retention-tutor-chip strong{font-size:11px;color:#18352a}
+.retention-tutor-chip small,.retention-tutor-empty{font-size:9px;color:#94a3a8}
+.retention-tutor-chip small{padding-right:6px}
+.retention-wa-link{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;padding:4px 8px;border-radius:999px;border:1px solid #bfe6cd;background:#effaf3;color:#128c4a;font-size:9px;font-weight:800;text-decoration:none;white-space:nowrap}
+.retention-wa-link:hover{background:#128c4a;border-color:#128c4a;color:#fff}
+.retention-wa-link i{font-size:12px}

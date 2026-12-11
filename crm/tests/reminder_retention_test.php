@@ -167,6 +167,43 @@ $checks['AK 1 has one continued'] =
 $checks['AK 2 has one continued'] =
     isset($breakdown['AK 2']) && $breakdown['AK 2']['continued'] === 1;
 
+$tutorMessage = crmRetentionBuildTutorMessage(
+    'AK 1',
+    [
+        ['name' => 'Aisyah', 'target_wa' => '0812-1111-1111'],
+        ['name' => 'Bilal', 'target_wa' => '0812-2222-2222'],
+        ['name' => 'Citra', 'target_wa' => ''],
+    ],
+    [
+        ['name' => 'Dzaki', 'target_wa' => '0813-3333-3333'],
+        ['name' => 'Tanpa Nomor', 'target_wa' => ''],
+        ['name' => '  ', 'target_wa' => '0899'],
+    ]
+);
+
+$checks['tutor message keeps tutor name placeholder'] =
+    str_starts_with($tutorMessage, "Assalamu'alaikum {nama}");
+$checks['tutor message has retention summary'] =
+    str_contains($tutorMessage, 'Total peserta: 5')
+    && str_contains($tutorMessage, "Lanjut: 3\n")
+    && str_contains($tutorMessage, "Tidak lanjut: 2\n")
+    && str_contains($tutorMessage, 'Retention: 60%');
+$checks['tutor message lists continued participants'] =
+    str_contains($tutorMessage, "*Lanjut (3)*\n1. Aisyah\n2. Bilal\n3. Citra");
+$checks['tutor message lists not continued by name only'] =
+    str_contains($tutorMessage, "*Tidak lanjut (2)*\n1. Dzaki\n2. Tanpa Nomor\n");
+$checks['tutor message never exposes participant WhatsApp'] =
+    !str_contains($tutorMessage, 'wa.me') && !str_contains($tutorMessage, '0813') && !str_contains($tutorMessage, '6281');
+$checks['tutor WA link carries prefilled message'] =
+    crmRetentionWaLink('0812-3456-7890', "Halo Ustadz\nRekap") === 'https://wa.me/6281234567890?text=Halo%20Ustadz%0ARekap';
+$checks['tutor without WhatsApp has no link'] =
+    crmRetentionWaLink('', 'Halo') === '';
+$checks['tutor message for full retention has no follow up request'] =
+    str_contains(crmRetentionBuildTutorMessage('AK 2', [['name' => 'A', 'target_wa' => '0811']], []), 'Retention: 100%')
+    && !str_contains(crmRetentionBuildTutorMessage('AK 2', [['name' => 'A', 'target_wa' => '0811']], []), 'follow up');
+$checks['retention rate keeps one decimal when needed'] =
+    crmRetentionFormatRate(2 / 3 * 100) === '66,7';
+
 $failed = array_keys(array_filter($checks, static fn(bool $ok): bool => !$ok));
 
 foreach ($checks as $name => $ok) {
