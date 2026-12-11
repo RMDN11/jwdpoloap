@@ -7,56 +7,26 @@ require_once __DIR__ . '/../lib/google-contacts-client.php';
 $crmTitle = 'Google Contacts';
 
 $cfg = ['enabled' => 0, 'bridge_url' => '', 'bridge_secret' => ''];
-$counts = [
-    'total' => 0,
-    'synced' => 0,
-    'pending' => 0,
-    'failed' => 0,
-    'skipped' => 0,
-];
+$counts = ['total' => 0, 'synced' => 0, 'pending' => 0, 'failed' => 0];
 $gcLoadError = '';
-try {
-    crmContactSyncEnsureTables($conn);
-    $cfg = crmContactSyncGetConfig($conn);
-    $countRes = $conn->query("SELECT status, COUNT(*) AS cnt FROM crm_google_contacts GROUP BY status");
-    if ($countRes) {
-        while ($row = $countRes->fetch_assoc()) {
-            $st = (string)($row['status'] ?? '');
-            $cnt = (int)($row['cnt'] ?? 0);
-            $counts['total'] += $cnt;
-            if (isset($counts[$st])) {
-                $counts[$st] = $cnt;
-            }
-        }
-    }
-} catch (\Throwable $e) {
-    $gcLoadError = $e->getMessage();
-}
 
+$allowedStatuses = array_keys(crmContactSyncStatusGroups());
+$statusLabels = ['all' => 'Semua', 'pending' => 'Pending', 'synced' => 'Tersimpan', 'failed' => 'Gagal'];
 $statusFilter = (string)($_GET['status'] ?? 'all');
-$allowedStatuses = ['all', 'pending', 'processing', 'synced', 'failed', 'skipped'];
 if (!in_array($statusFilter, $allowedStatuses, true)) {
     $statusFilter = 'all';
 }
 
+// Log hanya memuat prospek pendaftaran (yang tampil di Automation Follow Up), bukan semua chat masuk.
 $logs = [];
 try {
-    $sql = "SELECT * FROM crm_google_contacts";
-    if ($statusFilter !== 'all') {
-        $sql .= " WHERE status = '" . $conn->real_escape_string($statusFilter) . "'";
-    }
-    $sql .= " ORDER BY id DESC LIMIT 100";
-
-    $logRes = $conn->query($sql);
-    if ($logRes) {
-        while ($row = $logRes->fetch_assoc()) {
-            $logs[] = $row;
-        }
-    }
+    crmContactSyncEnsureTables($conn);
+    $cfg = crmContactSyncGetConfig($conn);
+    $gcData = crmContactSyncFetchProspectRows($conn, $statusFilter, 100);
+    $logs = $gcData['rows'];
+    $counts = $gcData['counts'];
 } catch (\Throwable $e) {
-    if ($gcLoadError === '') {
-        $gcLoadError = $e->getMessage();
-    }
+    $gcLoadError = $e->getMessage();
 }
 
 $bridgeCodePath = dirname(__DIR__, 2) . '/docs/google-apps-script/crm-contacts-bridge.gs';
@@ -67,7 +37,7 @@ $csrf = crmCsrfToken();
 <section class="page-head">
     <span class="eyebrow">Integrasi</span>
     <h1>Google Contacts Auto-Save</h1>
-    <p>Simpan otomatis nomor WhatsApp baru ke Google Contacts akun <strong>hanrmdn11@gmail.com</strong> dengan label bulanan.</p>
+    <p>Simpan nomor prospek pendaftaran (yang masuk log Automation Follow Up) ke Google Contacts akun <strong>hanrmdn11@gmail.com</strong> dengan label bulanan.</p>
 </section>
 
 <?php if ($gcLoadError !== ''): ?>
@@ -78,11 +48,10 @@ $csrf = crmCsrfToken();
 <?php endif; ?>
 
 <div class="gc-grid">
-    <div class="gc-stat-card"><span>Total Antrean</span><strong><?= $counts['total'] ?></strong></div>
-    <div class="gc-stat-card"><span>Synced</span><strong><?= $counts['synced'] ?></strong></div>
+    <div class="gc-stat-card"><span>Total Prospek</span><strong><?= $counts['total'] ?></strong></div>
+    <div class="gc-stat-card"><span>Tersimpan</span><strong><?= $counts['synced'] ?></strong></div>
     <div class="gc-stat-card"><span>Pending</span><strong><?= $counts['pending'] ?></strong></div>
-    <div class="gc-stat-card"><span>Failed</span><strong><?= $counts['failed'] ?></strong></div>
-    <div class="gc-stat-card"><span>Skipped</span><strong><?= $counts['skipped'] ?></strong></div>
+    <div class="gc-stat-card"><span>Gagal</span><strong><?= $counts['failed'] ?></strong></div>
 </div>
 
 <div class="gc-card">
@@ -130,7 +99,7 @@ $csrf = crmCsrfToken();
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
             <input type="hidden" name="gc_action" value="backfill">
             <input type="number" name="limit" value="100" min="1" max="500" style="width:80px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:8px;">
-            <button type="submit" class="gc-btn"><i class="fa-solid fa-database"></i> Backfill Kontak Lama</button>
+            <button type="submit" class="gc-btn"><i class="fa-solid fa-database"></i> Backfill Prospek Lama</button>
         </form>
 
         <a class="gc-btn" href="index.php?page=google-contacts&export=vcf&status=<?= urlencode($statusFilter) ?>">
@@ -160,7 +129,7 @@ $csrf = crmCsrfToken();
         <div class="gc-actions-bar">
             <?php foreach ($allowedStatuses as $st): ?>
                 <a class="gc-btn <?= $statusFilter === $st ? 'gc-btn-primary' : '' ?>" href="index.php?page=google-contacts&status=<?= urlencode($st) ?>">
-                    <?= htmlspecialchars(ucfirst($st)) ?>
+                    <?= htmlspecialchars($statusLabels[$st] ?? ucfirst($st)) ?>
                 </a>
             <?php endforeach; ?>
         </div>
@@ -180,7 +149,7 @@ $csrf = crmCsrfToken();
             </thead>
             <tbody>
                 <?php if (empty($logs)): ?>
-                    <tr><td colspan="6" style="color:#64748b;">Belum ada data sinkronisasi.</td></tr>
+                    <tr><td colspan="6" style="color:#64748b;">Belum ada data sinkronisasi prospek pendaftaran.</td></tr>
                 <?php else: ?>
                     <?php foreach ($logs as $row): ?>
                         <?php $st = (string)($row['status'] ?? 'pending'); ?>
@@ -194,7 +163,7 @@ $csrf = crmCsrfToken();
                             <td><span class="gc-badge gc-badge-<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($st) ?></span></td>
                             <td style="max-width:240px; word-break:break-word; color:#991b1b;"><?= htmlspecialchars((string)($row['last_error'] ?? '')) ?></td>
                             <td>
-                                <?php if (in_array($st, ['failed', 'pending'], true)): ?>
+                                <?php if (in_array($st, ['failed', 'pending', 'syncing'], true)): ?>
                                     <form method="post" action="index.php?page=google-contacts" style="display:inline;">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                                         <input type="hidden" name="gc_action" value="retry_one">

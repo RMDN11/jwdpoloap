@@ -24,24 +24,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if ($action === 'export_vcf') {
     $statusFilter = (string)($_GET['status'] ?? $_POST['status'] ?? 'all');
-    $allowedStatuses = ['all', 'pending', 'processing', 'synced', 'failed', 'skipped'];
-    if (!in_array($statusFilter, $allowedStatuses, true)) {
+    if (!isset(crmContactSyncStatusGroups()[$statusFilter])) {
         $statusFilter = 'all';
     }
 
-    $sql = "SELECT * FROM crm_google_contacts";
-    if ($statusFilter !== 'all') {
-        $sql .= " WHERE status = '" . $conn->real_escape_string($statusFilter) . "'";
-    }
-    $sql .= " ORDER BY id DESC LIMIT 2000";
-
-    $rows = [];
-    $res = $conn->query($sql);
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
-            $rows[] = $row;
-        }
-    }
+    // Ekspor mengikuti log: hanya prospek pendaftaran.
+    $rows = crmContactSyncFetchProspectRows($conn, $statusFilter, 2000)['rows'];
 
     $vcf = crmContactSyncBuildVcard($rows);
     $filename = 'crm-contacts-' . date('Y-m-d') . '.vcf';
@@ -68,7 +56,8 @@ if ($action === 'save_config') {
 } elseif ($action === 'test_connection') {
     $result = crmContactSyncTestConnection($conn);
     $_SESSION['crm_flash'] = !empty($result['ok'])
-        ? ['type' => 'success', 'message' => 'Koneksi Bridge berhasil: ' . (string)($result['message'] ?? 'OK')]
+        ? ['type' => 'success', 'message' => 'Koneksi Bridge berhasil: ' . (string)($result['status'] ?? 'OK')
+            . ((int)($result['bridge_version'] ?? 1) < 2 ? ' (skrip bridge versi lama, salin ulang kode terbaru agar nama kontak bisa diperbarui).' : '')]
         : ['type' => 'error', 'message' => 'Koneksi Bridge gagal: ' . (string)($result['error'] ?? 'Unknown error')];
 } elseif ($action === 'retry_one') {
     $id = (int)($_POST['sync_id'] ?? 0);
@@ -81,18 +70,41 @@ if ($action === 'save_config') {
         $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'ID kontak tidak valid.'];
     }
 } elseif ($action === 'retry_failed') {
-    $conn->query("UPDATE crm_google_contacts SET status = 'pending', last_error = NULL WHERE status = 'failed'");
+    // Reset hanya baris gagal milik prospek pendaftaran, termasuk hitungan percobaannya,
+    // supaya tidak tertahan di batas 5 percobaan.
+    $failedRows = crmContactSyncFetchProspectRows($conn, 'failed', 2000)['rows'];
+    $failedIds = array_values(array_filter(array_map(static fn(array $r): int => (int)($r['id'] ?? 0), $failedRows)));
+    if ($failedIds !== []) {
+        $conn->query(
+            "UPDATE crm_google_contacts
+             SET status = 'pending', attempts = 0, last_error = NULL, next_retry_at = NULL, updated_at = NOW()
+             WHERE status = 'failed' AND id IN (" . implode(',', $failedIds) . ')'
+        );
+    }
     $proc = crmContactSyncProcessPendingQueue($conn, 25);
-    $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf('Retry failed selesai: %d synced, %d failed.', $proc['synced'] ?? 0, $proc['failed'] ?? 0)];
+    $synced = (int)($proc['synced'] ?? 0) + (int)($proc['already_exists'] ?? 0);
+    $left = max(0, count($failedIds) - (int)($proc['processed'] ?? 0));
+    if (isset($proc['skipped']) && $proc['skipped'] !== 'time_budget') {
+        $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Retry belum berjalan: '
+            . ($proc['skipped'] === 'lock_busy' ? 'proses sinkronisasi lain sedang berjalan, coba lagi sebentar.' : 'auto-save nonaktif atau bridge belum dikonfigurasi.')];
+    } else {
+        $_SESSION['crm_flash'] = ['type' => ($proc['failed'] ?? 0) > 0 ? 'error' : 'success', 'message' => sprintf(
+            'Retry selesai: %d tersimpan, %d gagal%s.',
+            $synced,
+            (int)($proc['failed'] ?? 0),
+            $left > 0 ? ", {$left} sisanya dilanjutkan otomatis oleh cron" : ''
+        )];
+    }
 } elseif ($action === 'backfill') {
     $limit = max(1, min(500, (int)($_POST['limit'] ?? 100)));
-    $bf = crmContactSyncBackfillBatch($conn, $limit);
+    // Backfill hanya untuk prospek pendaftaran (nomor yang punya antrean Automation Follow Up).
+    $bf = crmContactSyncBackfillBatch($conn, $limit, 0, crmContactSyncProspectNumberSet($conn) ?? []);
     $proc = crmContactSyncProcessPendingQueue($conn, 25);
     $_SESSION['crm_flash'] = ['type' => 'success', 'message' => sprintf(
-        'Backfill selesai: %d diantrekan, %d dilewati. Sync batch: %d synced, %d failed.',
-        $bf['enqueued'] ?? 0,
+        'Backfill prospek selesai: %d diantrekan, %d dilewati. Sync batch: %d tersimpan, %d gagal.',
+        $bf['queued'] ?? 0,
         $bf['skipped'] ?? 0,
-        $proc['synced'] ?? 0,
+        (int)($proc['synced'] ?? 0) + (int)($proc['already_exists'] ?? 0),
         $proc['failed'] ?? 0
     )];
 }

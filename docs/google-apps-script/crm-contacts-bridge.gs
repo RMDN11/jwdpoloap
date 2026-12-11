@@ -15,6 +15,9 @@
 
 const BRIDGE_SECRET = 'REPLACE_WITH_STRONG_RANDOM_SECRET';
 
+// Version 2: supports renaming an existing contact when the CRM sends forceLabel=true.
+const BRIDGE_VERSION = 2;
+
 /**
  * Handle POST requests from the PHP CRM client.
  *
@@ -43,7 +46,7 @@ function doPost(e) {
     const action = String(payload.action || '');
     if (action === 'ping') {
       People.ContactGroups.list({ pageSize: 1 });
-      return jsonResponse({ ok: true, status: 'pong' });
+      return jsonResponse({ ok: true, status: 'pong', bridgeVersion: BRIDGE_VERSION });
     }
 
     if (action === 'upsert_contact') {
@@ -75,12 +78,25 @@ function upsertContact(payload) {
   }
 
   const phonePlus = '+' + normalizedDigits;
+  const forceLabel = payload.forceLabel === true || String(payload.forceLabel || '') === 'true';
   const existingResourceName = findExistingContactByPhone(normalizedDigits);
   if (existingResourceName) {
+    // Manual save from the CRM: make the Google contact name follow the chosen label.
+    if (forceLabel) {
+      const renamed = renameContact(existingResourceName, label);
+      return {
+        ok: true,
+        status: renamed ? 'updated' : 'already_exists',
+        resourceName: existingResourceName,
+        bridgeVersion: BRIDGE_VERSION,
+      };
+    }
+
     return {
       ok: true,
       status: 'already_exists',
       resourceName: existingResourceName,
+      bridgeVersion: BRIDGE_VERSION,
     };
   }
 
@@ -109,7 +125,39 @@ function upsertContact(payload) {
     ok: true,
     status: 'created',
     resourceName: created && created.resourceName ? created.resourceName : '',
+    bridgeVersion: BRIDGE_VERSION,
   };
+}
+
+/**
+ * Rename an existing contact to the given label. Returns true when the name was changed.
+ *
+ * @param {string} resourceName
+ * @param {string} label
+ * @return {boolean}
+ */
+function renameContact(resourceName, label) {
+  const person = People.People.get(resourceName, { personFields: 'names,metadata' });
+  if (!person || !person.etag) {
+    return false;
+  }
+
+  const current = Array.isArray(person.names) && person.names.length > 0 ? person.names[0] : null;
+  const currentName = current ? String(current.displayName || current.givenName || '').trim() : '';
+  if (currentName === label) {
+    return false;
+  }
+
+  People.People.updateContact(
+    {
+      etag: person.etag,
+      names: [{ givenName: label }],
+    },
+    resourceName,
+    { updatePersonFields: 'names' }
+  );
+
+  return true;
 }
 
 /**

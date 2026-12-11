@@ -245,9 +245,15 @@ if ($dbConnected && !$isFromMe && !$isGroup && function_exists('crmContactSyncEn
             'is_from_me' => $isFromMe,
             'is_group' => $isGroup,
             'timestamp' => time(),
+            // Hanya prospek pendaftaran (pesan pemicu / punya antrean follow-up) yang disimpan otomatis.
+            'message' => $messageText,
+            'require_prospect' => true,
         ]);
         $contactSyncStatus = (string)($contactSyncResult['status'] ?? 'skipped');
         $contactSyncId = (int)($contactSyncResult['id'] ?? 0);
+        if ($contactSyncStatus === 'skipped' && !empty($contactSyncResult['reason'])) {
+            $contactSyncStatus = 'skipped_' . (string)$contactSyncResult['reason'];
+        }
 
         if (
             $contactSyncStatus === 'queued'
@@ -257,16 +263,9 @@ if ($dbConnected && !$isFromMe && !$isGroup && function_exists('crmContactSyncEn
         ) {
             $contactSyncConfig = crmContactSyncGetConfig($conn);
             if (!empty($contactSyncConfig['fast_dispatch'])) {
-                $dispatchResult = crmContactSyncDispatchSingle(
-                    $conn,
-                    $contactSyncId,
-                    static function (string $url, string $body): array {
-                        return crmContactSyncCurlTransport($url, $body, 2);
-                    }
-                );
-                if (!empty($dispatchResult['status'])) {
-                    $contactSyncStatus = (string)$dispatchResult['status'];
-                }
+                // Dikirim ke Google setelah respons webhook selesai (lihat akhir file), supaya
+                // auto-reply tidak tertunda dan panggilan ke Google tidak terpotong timeout pendek.
+                $contactSyncDeferredId = $contactSyncId;
             }
         }
         logx("GOOGLE CONTACTS SYNC: {$contactSyncStatus}");
@@ -347,6 +346,26 @@ echo json_encode([
         'contact_sync'  => $contactSyncStatus
     ]
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+
+if (!empty($contactSyncDeferredId) && $dbConnected) {
+    // Lepas koneksi pengirim webhook dulu, lalu simpan kontak ke Google dengan batas waktu penuh.
+    if (function_exists('fastcgi_finish_request')) {
+        @fastcgi_finish_request();
+    } elseif (function_exists('litespeed_finish_request')) {
+        @litespeed_finish_request();
+    } else {
+        @ob_flush();
+        @flush();
+    }
+    @ignore_user_abort(true);
+    try {
+        $dispatchResult = crmContactSyncDispatchSingle($conn, (int)$contactSyncDeferredId);
+        logx("GOOGLE CONTACTS DISPATCH: " . (string)($dispatchResult['status'] ?? 'unknown')
+            . (!empty($dispatchResult['error']) ? ' (' . $dispatchResult['error'] . ')' : ''));
+    } catch (Throwable $e) {
+        logx("GOOGLE CONTACTS DISPATCH ERROR: " . $e->getMessage());
+    }
+}
 
 logx("=== WEBHOOK COMPLETED ===
 ");

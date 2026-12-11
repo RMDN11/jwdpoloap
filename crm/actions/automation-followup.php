@@ -421,56 +421,94 @@ switch ($action) {
         $nowa = trim((string)($_POST['nowa'] ?? ''));
         $nama = trim((string)($_POST['nama'] ?? ''));
         $customLabel = trim((string)($_POST['custom_label'] ?? ''));
+        $labelMode = trim((string)($_POST['label_mode'] ?? ''));
+        if (!in_array($labelMode, ['default', 'wa', 'wa_default', 'custom'], true)) {
+            $labelMode = $customLabel !== '' ? 'custom' : 'default';
+        }
         if ($nowa === '') {
             $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Nomor WhatsApp pendaftar tidak boleh kosong.'];
             crmAutoRedirect('prospects', $returnUrl);
         }
 
-        crmContactSyncEnsureTables($conn);
-        $manualCfg = crmContactSyncGetConfig($conn);
-        $manualCfg['enabled'] = 1;
-        $manualCfg['skip_existing_peserta'] = false;
+        try {
+            crmContactSyncEnsureTables($conn);
+            // Simpan manual tetap jalan walau toggle auto-save dimatikan.
+            $manualCfg = crmContactSyncGetConfig($conn);
+            $manualCfg['enabled'] = 1;
 
-        $enq = crmContactSyncEnqueue($conn, $nowa, $nama, 'automation_followup', null, $manualCfg);
-        if (empty($enq['ok'])) {
-            $reason = (string)($enq['reason'] ?? $enq['error'] ?? 'nomor tidak valid');
-            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . $reason];
-            crmAutoRedirect('prospects', $returnUrl);
-        }
-
-        $syncId = (int)($enq['id'] ?? 0);
-        if ($syncId > 0 && $customLabel !== '') {
-            $newLabel = mb_substr($customLabel, 0, 32);
-            $stmtLbl = $conn->prepare("UPDATE crm_google_contacts SET contact_label = ?, status = 'pending', last_error = NULL WHERE id = ?");
-            if ($stmtLbl) {
-                $stmtLbl->bind_param('si', $newLabel, $syncId);
-                $stmtLbl->execute();
-                $stmtLbl->close();
+            $enq = crmContactSyncEnqueue($conn, $nowa, $nama !== '' ? $nama : null, 'automation_followup');
+            $enqStatus = (string)($enq['status'] ?? 'error');
+            $syncId = (int)($enq['id'] ?? 0);
+            if (!in_array($enqStatus, ['queued', 'already_queued'], true) || $syncId <= 0) {
+                $reason = $enqStatus === 'invalid_phone'
+                    ? 'nomor WhatsApp tidak valid (' . $nowa . ')'
+                    : (string)($enq['error'] ?? 'gagal membuat antrean kontak');
+                $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak tidak dapat disimpan: ' . $reason];
+                crmAutoRedirect('prospects', $returnUrl);
             }
-        }
 
-        $synced = false;
-        $syncErr = '';
-        if ($syncId > 0) {
-            $stmtRow = $conn->prepare("SELECT id, nowa, contact_label, push_name, status, google_resource_name, attempts FROM crm_google_contacts WHERE id = ? LIMIT 1");
-            if ($stmtRow) {
-                $stmtRow->bind_param('i', $syncId);
-                $stmtRow->execute();
-                $resRow = $stmtRow->get_result();
-                $syncRow = $resRow ? $resRow->fetch_assoc() : null;
-                $stmtRow->close();
-                if ($syncRow) {
-                    $disp = crmContactSyncDispatchRow($conn, $syncRow, $manualCfg);
-                    $synced = !empty($disp['ok']);
-                    $syncErr = (string)($disp['error'] ?? '');
+            // Label default selalu dari nomor urut asli kontak ini (mis. P7 DES/26), bukan tebakan browser.
+            $defaultLabel = crmContactSyncFormatLabel((int)($enq['seq_no'] ?? 0), (string)($enq['period_key'] ?? ''));
+            $newLabel = crmContactSyncComposeLabel($labelMode, $nama, $defaultLabel, $customLabel);
+            if ($newLabel === '') {
+                $newLabel = $defaultLabel;
+            }
+
+            $prevLabel = (string)($enq['contact_label'] ?? '');
+            $prevStatus = (string)($enq['sync_status'] ?? 'pending');
+            $alreadyInGoogle = in_array($prevStatus, ['synced', 'already_exists'], true);
+            $displayName = $newLabel;
+
+            if ($alreadyInGoogle && $prevLabel === $newLabel) {
+                $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak sudah tersimpan di Google Contacts sebagai "' . $displayName . '".'];
+                crmAutoRedirect('prospects', $returnUrl);
+            }
+
+            if ($manualCfg['bridge_url'] === '' || $manualCfg['bridge_secret'] === '') {
+                $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Bridge Google Contacts belum dikonfigurasi. Isi URL dan Secret di More -> Google Contacts dulu.'];
+                crmAutoRedirect('prospects', $returnUrl);
+            }
+
+            // Tandai sebagai simpan manual dan antrekan ulang dari awal (hitungan percobaan direset).
+            $stmtLbl = $conn->prepare(
+                "UPDATE crm_google_contacts
+                 SET contact_label = ?, push_name = COALESCE(NULLIF(?, ''), push_name), source = 'automation_followup',
+                     status = 'pending', attempts = 0, last_error = NULL, next_retry_at = NULL, updated_at = NOW()
+                 WHERE id = ?"
+            );
+            if (!$stmtLbl) {
+                throw new RuntimeException('Gagal menyiapkan pembaruan label kontak');
+            }
+            $stmtLbl->bind_param('ssi', $newLabel, $nama, $syncId);
+            $stmtLbl->execute();
+            $stmtLbl->close();
+
+            $disp = crmContactSyncDispatchRow($conn, [
+                'id' => $syncId,
+                'nowa' => (string)($enq['nowa'] ?? ''),
+                'contact_label' => $newLabel,
+                'push_name' => $nama,
+                'source' => 'automation_followup',
+                'status' => 'pending',
+                'attempts' => 0,
+            ], $manualCfg);
+
+            if (!empty($disp['ok'])) {
+                $oldBridgeNoRename = ($disp['bridge_status'] ?? '') === 'already_exists'
+                    && (int)($disp['bridge_version'] ?? 1) < 2;
+                if ($oldBridgeNoRename) {
+                    $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Nomor ini sudah ada di Google Contacts. Label di CRM diset "' . $displayName
+                        . '", tetapi nama di Google belum ikut berubah karena skrip bridge masih versi lama (perbarui di More -> Google Contacts).'];
+                } else {
+                    $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak "' . $displayName . '" berhasil disimpan ke Google Contacts.'];
                 }
+            } else {
+                $syncErr = (string)($disp['error'] ?? '');
+                $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak "' . $displayName . '" masuk antrean dan akan dicoba ulang otomatis, namun sinkronisasi ke Google Contacts belum berhasil'
+                    . ($syncErr !== '' ? ': ' . $syncErr : '. Cek konfigurasi di More -> Google Contacts.')];
             }
-        }
-
-        if ($synced) {
-            $_SESSION['crm_flash'] = ['type' => 'success', 'message' => 'Kontak ' . ($nama !== '' ? $nama : $nowa) . ' berhasil disimpan ke Google Contacts.'];
-        } else {
-            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Kontak masuk antrean, namun sinkronisasi ke Google Contacts belum berhasil' . ($syncErr !== '' ? ': ' . $syncErr : '. Cek konfigurasi di More -> Google Contacts.')];
+        } catch (\Throwable $e) {
+            $_SESSION['crm_flash'] = ['type' => 'error', 'message' => 'Gagal menyimpan kontak: ' . $e->getMessage()];
         }
         crmAutoRedirect('prospects', $returnUrl);
         break;

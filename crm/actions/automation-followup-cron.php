@@ -42,6 +42,25 @@ $output = sprintf(
     $summary['failed']
 );
 
+// Jaring pengaman: antrean Google Contacts ikut diproses di cron ini, supaya kontak prospek
+// tidak tertahan di pending/failed walau cron contact-sync belum dipasang di server.
+try {
+    require_once __DIR__ . '/../config/google-contacts.php';
+    require_once __DIR__ . '/../lib/google-contacts-client.php';
+    $contactSummary = crmContactSyncProcessPendingQueue($conn, 5, null, 20);
+    $output .= sprintf(
+        "[CRM_CONTACT_SYNC] %s - Processed: %d, Synced: %d, AlreadyExists: %d, Failed: %d%s\n",
+        $now,
+        (int)($contactSummary['processed'] ?? 0),
+        (int)($contactSummary['synced'] ?? 0),
+        (int)($contactSummary['already_exists'] ?? 0),
+        (int)($contactSummary['failed'] ?? 0),
+        isset($contactSummary['skipped']) ? ' (Skipped: ' . $contactSummary['skipped'] . ')' : ''
+    );
+} catch (Throwable $e) {
+    $output .= '[CRM_CONTACT_SYNC] ' . $now . ' - Error: ' . $e->getMessage() . "\n";
+}
+
 if ($isCli) {
     echo $output;
 } else {

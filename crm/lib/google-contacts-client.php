@@ -125,11 +125,16 @@ function crmContactSyncCallBridge(
         return ['ok' => false, 'error' => crmContactSyncTruncateDiagnostic($bridgeError)];
     }
 
-    return [
+    $result = [
         'ok' => true,
         'status' => (string)($decoded['status'] ?? 'ok'),
         'resource_name' => (string)($decoded['resourceName'] ?? ($decoded['resource_name'] ?? '')),
     ];
+    if (isset($decoded['bridgeVersion'])) {
+        $result['bridge_version'] = (int)$decoded['bridgeVersion'];
+    }
+
+    return $result;
 }
 
 /**
@@ -149,7 +154,7 @@ function crmContactSyncReadStmtAffectedRows(mysqli_stmt $stmt): int
  *
  * @return array{ok: bool, status: string, resource_name?: string, attempts?: int, next_retry_minutes?: int, error?: string}
  */
-function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?callable $transport = null): array
+function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?callable $transport = null, int $timeoutSec = 20): array
 {
     $rowId = (int)($row['id'] ?? 0);
     $currentStatus = (string)($row['status'] ?? 'pending');
@@ -187,16 +192,23 @@ function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?cal
         'label' => (string)($row['contact_label'] ?? ''),
         'note' => $pushName !== '' ? 'Nama WhatsApp: ' . $pushName : '',
         'groupName' => (string)($config['contact_group_name'] ?? 'CRM Prospek'),
+        // Kontak yang disimpan manual dari Automation Follow Up: nama di Google ikut label pilihan admin.
+        'forceLabel' => (string)($row['source'] ?? '') === 'automation_followup',
     ];
 
-    $res = crmContactSyncCallBridge(
-        (string)($config['bridge_url'] ?? ''),
-        (string)($config['bridge_secret'] ?? ''),
-        'upsert_contact',
-        $bridgePayload,
-        8,
-        $transport
-    );
+    try {
+        $res = crmContactSyncCallBridge(
+            (string)($config['bridge_url'] ?? ''),
+            (string)($config['bridge_secret'] ?? ''),
+            'upsert_contact',
+            $bridgePayload,
+            max(1, $timeoutSec),
+            $transport
+        );
+    } catch (Throwable $e) {
+        // Jangan biarkan baris tertinggal di status 'syncing' kalau transport melempar error.
+        $res = ['ok' => false, 'error' => 'Bridge exception: ' . crmContactSyncTruncateDiagnostic($e->getMessage())];
+    }
 
     if (!empty($res['ok'])) {
         $finalStatus = ($res['status'] ?? '') === 'already_exists' ? 'already_exists' : 'synced';
@@ -218,6 +230,8 @@ function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?cal
             'ok' => true,
             'status' => $finalStatus,
             'resource_name' => (string)($resourceName ?? ''),
+            'bridge_status' => (string)($res['status'] ?? ''),
+            'bridge_version' => (int)($res['bridge_version'] ?? 1),
         ];
     }
 
@@ -263,11 +277,23 @@ function crmContactSyncDispatchRow(mysqli $conn, array $row, array $config, ?cal
 /**
  * Dispatch a single queued contact row by ID.
  */
-function crmContactSyncDispatchSingle(mysqli $conn, int $rowId, ?callable $transport = null): array
-{
+function crmContactSyncDispatchSingle(
+    mysqli $conn,
+    int $rowId,
+    ?callable $transport = null,
+    bool $requireEnabled = true,
+    int $timeoutSec = 20
+): array {
     crmContactSyncEnsureTables($conn);
     $config = crmContactSyncGetConfig($conn);
-    if (empty($config['enabled']) || $config['bridge_url'] === '' || $config['bridge_secret'] === '') {
+    if ($config['bridge_url'] === '' || $config['bridge_secret'] === '') {
+        return [
+            'ok' => false,
+            'status' => 'skipped',
+            'error' => 'Bridge Google Contacts belum dikonfigurasi (URL/Secret kosong)',
+        ];
+    }
+    if ($requireEnabled && empty($config['enabled'])) {
         return [
             'ok' => false,
             'status' => 'skipped',
@@ -276,7 +302,7 @@ function crmContactSyncDispatchSingle(mysqli $conn, int $rowId, ?callable $trans
     }
 
     $stmt = $conn->prepare(
-        'SELECT id, nowa, contact_label, push_name, status, google_resource_name, attempts
+        'SELECT id, nowa, contact_label, push_name, source, status, google_resource_name, attempts
          FROM crm_google_contacts
          WHERE id = ?
          LIMIT 1'
@@ -295,7 +321,7 @@ function crmContactSyncDispatchSingle(mysqli $conn, int $rowId, ?callable $trans
         return ['ok' => false, 'status' => 'not_found', 'error' => 'Contact row not found'];
     }
 
-    return crmContactSyncDispatchRow($conn, $row, $config, $transport);
+    return crmContactSyncDispatchRow($conn, $row, $config, $transport, $timeoutSec);
 }
 
 /**
@@ -303,7 +329,7 @@ function crmContactSyncDispatchSingle(mysqli $conn, int $rowId, ?callable $trans
  *
  * @return array{ok: bool, locked: bool, skipped?: string, processed: int, synced: int, already_exists: int, failed: int}
  */
-function crmContactSyncProcessPendingQueue(mysqli $conn, int $limit = 0, ?callable $transport = null): array
+function crmContactSyncProcessPendingQueue(mysqli $conn, int $limit = 0, ?callable $transport = null, int $timeBudgetSec = 0): array
 {
     crmContactSyncEnsureTables($conn);
     $config = crmContactSyncGetConfig($conn);
@@ -340,8 +366,19 @@ function crmContactSyncProcessPendingQueue(mysqli $conn, int $limit = 0, ?callab
             ? min(200, $limit)
             : max(1, min(200, (int)($config['max_batch_per_run'] ?? 20)));
 
+        // Baris yang tertinggal di 'syncing' (proses sebelumnya terputus) dikembalikan ke antrean.
+        try {
+            $conn->query(
+                "UPDATE crm_google_contacts
+                 SET status = 'pending', updated_at = NOW()
+                 WHERE status = 'syncing' AND updated_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
+            );
+        } catch (Throwable) {
+            // Abaikan; baris akan dicoba lagi pada putaran berikutnya.
+        }
+
         $stmt = $conn->prepare(
-            "SELECT id, nowa, contact_label, push_name, status, attempts
+            "SELECT id, nowa, contact_label, push_name, source, status, attempts
              FROM crm_google_contacts
              WHERE status IN ('pending', 'failed')
                AND attempts < 5
@@ -353,18 +390,41 @@ function crmContactSyncProcessPendingQueue(mysqli $conn, int $limit = 0, ?callab
             return $summary;
         }
 
-        $stmt->bind_param('i', $batchLimit);
+        // Ambil kandidat lebih banyak, lalu saring hanya prospek pendaftaran.
+        $fetchLimit = 2000;
+        $stmt->bind_param('i', $fetchLimit);
         $stmt->execute();
         $res = $stmt->get_result();
-        $rows = $res instanceof mysqli_result ? $res->fetch_all(MYSQLI_ASSOC) : [];
+        $candidates = $res instanceof mysqli_result ? $res->fetch_all(MYSQLI_ASSOC) : [];
         $stmt->close();
 
+        $prospectSet = crmContactSyncProspectNumberSet($conn);
+        $rows = [];
+        foreach ($candidates as $candidate) {
+            if (!crmContactSyncIsProspectRow($candidate, $prospectSet)) {
+                continue;
+            }
+            $rows[] = $candidate;
+            if (count($rows) >= $batchLimit) {
+                break;
+            }
+        }
+
+        $budget = $timeBudgetSec > 0 ? $timeBudgetSec : (PHP_SAPI === 'cli' ? 50 : 20);
+        $startedAt = microtime(true);
+
         foreach ($rows as $index => $row) {
+            // Berhenti sebelum batas waktu request supaya tidak ada baris yang terputus di tengah.
+            if ($index > 0 && (microtime(true) - $startedAt) >= $budget) {
+                $summary['skipped'] = 'time_budget';
+                break;
+            }
             if ($index > 0 && $transport === null) {
                 usleep(150000);
             }
 
-            $result = crmContactSyncDispatchRow($conn, $row, $config, $transport);
+            $remaining = (int)max(5, min(20, ceil($budget - (microtime(true) - $startedAt)) + 5));
+            $result = crmContactSyncDispatchRow($conn, $row, $config, $transport, $remaining);
             $summary['processed']++;
 
             if (($result['status'] ?? '') === 'synced') {
@@ -403,7 +463,8 @@ function crmContactSyncRetryById(mysqli $conn, int $rowId, ?callable $transport 
         $stmt->close();
     }
 
-    return crmContactSyncDispatchSingle($conn, $rowId, $transport);
+    // Retry manual tetap jalan walau toggle auto-save dimatikan.
+    return crmContactSyncDispatchSingle($conn, $rowId, $transport, false);
 }
 
 /**
@@ -423,7 +484,7 @@ function crmContactSyncTestConnection(mysqli $conn, ?callable $transport = null)
         (string)$config['bridge_secret'],
         'ping',
         ['groupName' => (string)($config['contact_group_name'] ?? 'CRM Prospek')],
-        8,
+        20,
         $transport
     );
 }

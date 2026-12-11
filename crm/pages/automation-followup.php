@@ -649,8 +649,11 @@ if ($tab !== 'queue') {
                                                     $gcNorm = crmProspectNormalizeNumber($item['nowa']);
                                                     if (!isset($gcSavedMap)) {
                                                         $gcSavedMap = [];
+                                                        $gcNextDefaultLabel = '';
                                                         try {
-                                                            $gcRes = $conn->query("SELECT nowa, contact_label, status FROM crm_google_contacts");
+                                                            require_once __DIR__ . '/../config/google-contacts.php';
+                                                            $gcNextDefaultLabel = crmContactSyncPeekNextDefaultLabel($conn);
+                                                            $gcRes = $conn->query("SELECT nowa, contact_label, status, seq_no, period_key FROM crm_google_contacts");
                                                             if ($gcRes) {
                                                                 while ($gcRow = $gcRes->fetch_assoc()) {
                                                                     $gcSavedMap[crmProspectNormalizeNumber((string)$gcRow['nowa'])] = $gcRow;
@@ -661,6 +664,10 @@ if ($tab !== 'queue') {
                                                         }
                                                     }
                                                     $gcSaved = $gcSavedMap[$gcNorm] ?? null;
+                                                    // Label default: nomor urut asli kontak ini bila sudah ada, atau urutan berikutnya bila belum.
+                                                    $gcDefLabel = ($gcSaved && function_exists('crmContactSyncFormatLabel'))
+                                                        ? crmContactSyncFormatLabel((int)$gcSaved['seq_no'], (string)$gcSaved['period_key'])
+                                                        : (string)($gcNextDefaultLabel ?? '');
                                                 ?>
                                                 <span class="crm-contact-name">
                                                     <?= htmlspecialchars($item['nama']) ?>
@@ -676,7 +683,7 @@ if ($tab !== 'queue') {
                                                     <button type="button" class="btn-copy-wa" onclick="crmCopyWaNumber('<?= htmlspecialchars(crmProspectNormalizeNumber($item['nowa'])) ?>', this)" title="Salin nomor WhatsApp">
                                                         <i class="fa-regular fa-copy"></i>
                                                     </button>
-                                                    <button type="button" onclick="crmOpenSaveContactModal('<?= htmlspecialchars($item['nowa'], ENT_QUOTES) ?>', '<?= htmlspecialchars($item['nama'], ENT_QUOTES) ?>')" title="Simpan kontak pendaftar ke Google Contacts" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                                                    <button type="button" data-nowa="<?= htmlspecialchars((string)$item['nowa'], ENT_QUOTES) ?>" data-nama="<?= htmlspecialchars((string)$item['nama'], ENT_QUOTES) ?>" data-def="<?= htmlspecialchars($gcDefLabel, ENT_QUOTES) ?>" data-saved="<?= htmlspecialchars((string)($gcSaved['contact_label'] ?? ''), ENT_QUOTES) ?>" onclick="crmOpenSaveContactModal(this)" title="Simpan kontak pendaftar ke Google Contacts" style="white-space:nowrap;width:auto;height:24px;padding:0 8px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
                                                         <i class="fa-solid fa-address-book"></i> Simpan Kontak
                                                     </button>
                                                 </div>
@@ -2212,51 +2219,106 @@ if ($tab !== 'queue') {
             <input type="hidden" name="action" value="save_google_contact">
             <input type="hidden" name="nowa" id="gcModalNowa" value="">
             <input type="hidden" name="nama" id="gcModalNama" value="">
+            <input type="hidden" name="label_mode" id="gcModalLabelMode" value="wa_default">
 
-            <div style="font-size:12px;color:#64748b;margin-bottom:10px;">
+            <div style="font-size:12px;color:#64748b;margin-bottom:10px;line-height:1.6;">
                 Nomor: <strong id="gcModalPhoneDisplay" style="color:#0f172a;"></strong><br>
-                Nama WA: <strong id="gcModalWaDisplay" style="color:#0f172a;"></strong>
+                Nama WA: <strong id="gcModalWaDisplay" style="color:#0f172a;"></strong><br>
+                Nama default: <strong id="gcModalDefDisplay" style="color:#0f172a;"></strong>
+                <span id="gcModalSavedWrap" style="display:none;"><br>Tersimpan sekarang: <strong id="gcModalSavedDisplay" style="color:#166534;"></strong></span>
             </div>
 
             <div style="margin-bottom:10px;">
                 <label for="gcModalCustomLabel" style="display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px;">Nama / Label Kontak (maks. 32 karakter)</label>
-                <input type="text" id="gcModalCustomLabel" name="custom_label" maxlength="32" placeholder="Kosongkan untuk default (mis. P1 DES/26)" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;box-sizing:border-box;">
+                <input type="text" id="gcModalCustomLabel" name="custom_label" maxlength="32" oninput="crmSetSaveContactMode('custom')" placeholder="mis. Irta P1 DES/26" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;box-sizing:border-box;">
+                <div style="font-size:11px;color:#64748b;margin-top:4px;">Nomor urut (P1, P2, ...) dipastikan server saat disimpan sesuai urutan kontak.</div>
             </div>
 
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
-                <button type="button" onclick="document.getElementById('gcModalCustomLabel').value=''" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:600;cursor:pointer;">Default (Otomatis)</button>
-                <button type="button" id="gcBtnUseWaName" onclick="crmUseWaNameInModal()" style="padding:5px 10px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;cursor:pointer;">Gunakan Nama WA</button>
-                <button type="button" onclick="crmUseWaNameAndDefaultInModal()" style="padding:5px 10px;border-radius:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:11px;font-weight:600;cursor:pointer;">Nama + Default</button>
+                <button type="button" data-gc-mode="wa_default" onclick="crmApplySaveContactMode('wa_default')" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11px;font-weight:600;cursor:pointer;">Nama WA + Default</button>
+                <button type="button" data-gc-mode="wa" onclick="crmApplySaveContactMode('wa')" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11px;font-weight:600;cursor:pointer;">Gunakan Nama WA</button>
+                <button type="button" data-gc-mode="default" onclick="crmApplySaveContactMode('default')" style="padding:5px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11px;font-weight:600;cursor:pointer;">Gunakan Nama Default</button>
             </div>
 
             <div style="display:flex;justify-content:flex-end;gap:8px;">
                 <button type="button" onclick="crmCloseSaveContactModal()" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer;">Batal</button>
-                <button type="submit" style="padding:8px 14px;border-radius:8px;border:none;background:#166534;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Simpan Kontak</button>
+                <button type="submit" id="gcModalSubmit" style="padding:8px 14px;border-radius:8px;border:none;background:#166534;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Simpan Kontak</button>
             </div>
         </form>
     </div>
 </div>
 <script>
-function crmOpenSaveContactModal(nowa, nama) {
-    document.getElementById('gcModalNowa').value = nowa || '';
-    document.getElementById('gcModalNama').value = nama || '';
+var crmSaveContactState = { nama: '', def: '' };
+function crmCleanWaName(nama) {
+    var clean = String(nama || '').replace(/\s+/g, ' ').trim();
+    var placeholders = ['kak', 'tanpa nama', 'unknown', 'calon peserta', '-'];
+    return placeholders.indexOf(clean.toLowerCase()) !== -1 ? '' : clean;
+}
+function crmComposeContactLabel(mode) {
+    var nama = crmSaveContactState.nama;
+    var def = crmSaveContactState.def;
+    var max = 32;
+    var label = def;
+    if (mode === 'wa') {
+        label = nama || def;
+    } else if (mode === 'wa_default') {
+        if (nama && def) {
+            var room = max - Array.from(def).length - 1;
+            label = room >= 1 ? Array.from(nama).slice(0, room).join('').replace(/\s+$/, '') + ' ' + def : def;
+        } else {
+            label = nama || def;
+        }
+    }
+    return Array.from(label).slice(0, max).join('').replace(/\s+$/, '');
+}
+function crmSetSaveContactMode(mode) {
+    document.getElementById('gcModalLabelMode').value = mode;
+    var buttons = document.querySelectorAll('#crmSaveContactModal [data-gc-mode]');
+    for (var i = 0; i < buttons.length; i++) {
+        var active = buttons[i].getAttribute('data-gc-mode') === mode;
+        buttons[i].style.background = active ? '#f0fdf4' : '#f8fafc';
+        buttons[i].style.borderColor = active ? '#86efac' : '#cbd5e1';
+        buttons[i].style.color = active ? '#166534' : '#334155';
+    }
+}
+function crmApplySaveContactMode(mode) {
+    document.getElementById('gcModalCustomLabel').value = crmComposeContactLabel(mode);
+    crmSetSaveContactMode(mode);
+}
+function crmOpenSaveContactModal(btn) {
+    var nowa = btn.getAttribute('data-nowa') || '';
+    var nama = btn.getAttribute('data-nama') || '';
+    var saved = btn.getAttribute('data-saved') || '';
+    crmSaveContactState.nama = crmCleanWaName(nama);
+    crmSaveContactState.def = btn.getAttribute('data-def') || '';
+    document.getElementById('gcModalNowa').value = nowa;
+    document.getElementById('gcModalNama').value = crmSaveContactState.nama;
     document.getElementById('gcModalPhoneDisplay').textContent = nowa || '-';
-    document.getElementById('gcModalWaDisplay').textContent = nama || '-';
-    document.getElementById('gcModalCustomLabel').value = '';
+    document.getElementById('gcModalWaDisplay').textContent = crmSaveContactState.nama || '-';
+    document.getElementById('gcModalDefDisplay').textContent = crmSaveContactState.def || '-';
+    document.getElementById('gcModalSavedDisplay').textContent = saved;
+    document.getElementById('gcModalSavedWrap').style.display = saved ? 'inline' : 'none';
+    var submitBtn = document.getElementById('gcModalSubmit');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Simpan Kontak';
+    // Bawaan: Nama WA + Nama Default, mis. "Irta P1 DES/26".
+    crmApplySaveContactMode('wa_default');
     document.getElementById('crmSaveContactModal').style.display = 'flex';
 }
 function crmCloseSaveContactModal() {
     document.getElementById('crmSaveContactModal').style.display = 'none';
 }
-function crmUseWaNameInModal() {
-    var nama = document.getElementById('gcModalNama').value || '';
-    document.getElementById('gcModalCustomLabel').value = nama.trim().slice(0, 32);
-}
-function crmUseWaNameAndDefaultInModal() {
-    var nama = (document.getElementById('gcModalNama').value || '').trim();
-    var d = new Date();
-    var months = ['JAN','FEB','MAR','APR','MEI','JUN','JUL','AGU','SEP','OKT','NOV','DES'];
-    var defLabel = 'P1 ' + months[d.getMonth()] + '/' + String(d.getFullYear()).slice(-2);
-    document.getElementById('gcModalCustomLabel').value = (nama ? (nama + ' ' + defLabel) : defLabel).trim().slice(0, 32);
-}
+document.addEventListener('DOMContentLoaded', function () {
+    var modal = document.getElementById('crmSaveContactModal');
+    var form = modal ? modal.querySelector('form') : null;
+    if (!form) { return; }
+    form.addEventListener('submit', function () {
+        // Cegah klik ganda selagi menunggu jawaban Google.
+        var submitBtn = document.getElementById('gcModalSubmit');
+        setTimeout(function () {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Menyimpan...';
+        }, 0);
+    });
+});
 </script>

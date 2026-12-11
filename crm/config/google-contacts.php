@@ -583,11 +583,247 @@ function crmContactSyncEnqueueFromWebhook(mysqli $conn, array $payload): array
         ];
     }
 
+    // Hanya prospek pendaftaran (yang tampil di Automation Follow Up) yang disimpan otomatis,
+    // supaya antrean kontak tidak menumpuk dari semua chat masuk.
+    $requireProspect = !empty($payload['require_prospect']);
+    if ($requireProspect
+        && !crmContactSyncIsRegistrationProspect($conn, $eval['nowa'], (string)($payload['message'] ?? ''))) {
+        return [
+            'status' => 'skipped',
+            'reason' => 'not_prospect',
+            'nowa' => $eval['nowa'],
+        ];
+    }
+
     $rawPushName = $payload['push_name'] ?? $payload['pushName'] ?? $payload['sender_name'] ?? $payload['nama'] ?? null;
     $pushName = $rawPushName !== null && trim((string)$rawPushName) !== '' ? (string)$rawPushName : null;
     $timestamp = isset($payload['timestamp']) && is_numeric($payload['timestamp']) ? (int)$payload['timestamp'] : null;
 
-    return crmContactSyncEnqueue($conn, $eval['nowa'], $pushName, 'webhook', $timestamp);
+    return crmContactSyncEnqueue(
+        $conn,
+        $eval['nowa'],
+        $pushName,
+        $requireProspect ? 'webhook_prospect' : 'webhook',
+        $timestamp
+    );
+}
+
+/**
+ * Sources that always count as registration prospects in the Google Contacts log.
+ *
+ * @return list<string>
+ */
+function crmContactSyncProspectSources(): array
+{
+    return ['automation_followup', 'webhook_prospect'];
+}
+
+/**
+ * Load the normalized set of numbers that have an Automation Follow Up queue entry.
+ * Returns null when the queue table cannot be read (callers then skip prospect filtering).
+ *
+ * @return array<string, true>|null
+ */
+function crmContactSyncProspectNumberSet(mysqli $conn): ?array
+{
+    try {
+        $res = $conn->query('SELECT DISTINCT nowa FROM crm_automation_queue');
+        if (!$res instanceof mysqli_result) {
+            return null;
+        }
+
+        $set = [];
+        while ($row = $res->fetch_assoc()) {
+            $norm = crmContactSyncNormalizePhone((string)($row['nowa'] ?? ''));
+            if ($norm !== '') {
+                $set[$norm] = true;
+            }
+        }
+        $res->free();
+
+        return $set;
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+/**
+ * Whether a crm_google_contacts row belongs to a registration prospect.
+ *
+ * @param array<string, true>|null $prospectSet
+ */
+function crmContactSyncIsProspectRow(array $row, ?array $prospectSet): bool
+{
+    if ($prospectSet === null) {
+        return true;
+    }
+
+    if (in_array((string)($row['source'] ?? ''), crmContactSyncProspectSources(), true)) {
+        return true;
+    }
+
+    $norm = crmContactSyncNormalizePhone((string)($row['nowa'] ?? ''));
+
+    return $norm !== '' && isset($prospectSet[$norm]);
+}
+
+/**
+ * Whether an inbound number/message is a registration prospect: the message matches an active
+ * follow-up trigger, or the number already has an Automation Follow Up queue entry.
+ */
+function crmContactSyncIsRegistrationProspect(mysqli $conn, string $nowa, string $message = ''): bool
+{
+    try {
+        if (trim($message) !== ''
+            && function_exists('crmAutomationFindMatchingTrigger')
+            && crmAutomationFindMatchingTrigger($conn, $message)) {
+            return true;
+        }
+    } catch (Throwable) {
+        // Lanjut ke pengecekan antrean.
+    }
+
+    $norm = crmContactSyncNormalizePhone($nowa);
+    if ($norm === '') {
+        return false;
+    }
+
+    try {
+        $variants = crmContactSyncPhoneVariants($norm);
+        $placeholders = implode(',', array_fill(0, count($variants), '?'));
+        $stmt = $conn->prepare("SELECT 1 FROM crm_automation_queue WHERE nowa IN ({$placeholders}) LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param(str_repeat('s', count($variants)), ...$variants);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $found = $res instanceof mysqli_result && $res->num_rows > 0;
+        $stmt->close();
+
+        return $found;
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+/**
+ * Status groups used by the Google Contacts log filter.
+ *
+ * @return array<string, list<string>>
+ */
+function crmContactSyncStatusGroups(): array
+{
+    return [
+        'all' => [],
+        'pending' => ['pending', 'syncing'],
+        'synced' => ['synced', 'already_exists'],
+        'failed' => ['failed'],
+    ];
+}
+
+/**
+ * Fetch crm_google_contacts rows limited to registration prospects, with per-group counts.
+ *
+ * @return array{rows: list<array<string, mixed>>, counts: array{total: int, synced: int, pending: int, failed: int}}
+ */
+function crmContactSyncFetchProspectRows(mysqli $conn, string $statusFilter = 'all', int $limit = 100): array
+{
+    $groups = crmContactSyncStatusGroups();
+    if (!isset($groups[$statusFilter])) {
+        $statusFilter = 'all';
+    }
+    $wanted = $groups[$statusFilter];
+    $counts = ['total' => 0, 'synced' => 0, 'pending' => 0, 'failed' => 0];
+    $rows = [];
+
+    $prospectSet = crmContactSyncProspectNumberSet($conn);
+    $res = $conn->query('SELECT * FROM crm_google_contacts ORDER BY id DESC LIMIT 20000');
+    if (!$res instanceof mysqli_result) {
+        return ['rows' => $rows, 'counts' => $counts];
+    }
+
+    while ($row = $res->fetch_assoc()) {
+        if (!crmContactSyncIsProspectRow($row, $prospectSet)) {
+            continue;
+        }
+
+        $status = (string)($row['status'] ?? 'pending');
+        $counts['total']++;
+        foreach (['synced', 'pending', 'failed'] as $groupKey) {
+            if (in_array($status, $groups[$groupKey], true)) {
+                $counts[$groupKey]++;
+            }
+        }
+
+        if (count($rows) < $limit && ($wanted === [] || in_array($status, $wanted, true))) {
+            $rows[] = $row;
+        }
+    }
+    $res->free();
+
+    return ['rows' => $rows, 'counts' => $counts];
+}
+
+/**
+ * Compose the Google Contacts label for a manual save.
+ *
+ * Modes: default ("P1 DES/26"), wa (WhatsApp name), wa_default ("Irta P1 DES/26"), custom (typed text).
+ */
+function crmContactSyncComposeLabel(string $mode, string $waName, string $defaultLabel, string $customLabel = '', int $maxLength = 32): string
+{
+    $clean = static function (string $value): string {
+        return trim(preg_replace('/\s+/u', ' ', $value) ?? '');
+    };
+
+    $name = $clean($waName);
+    if (in_array(mb_strtolower($name), ['kak', 'tanpa nama', 'unknown', 'calon peserta', '-'], true)) {
+        $name = '';
+    }
+    $default = $clean($defaultLabel);
+    $custom = $clean($customLabel);
+
+    $label = match ($mode) {
+        'wa' => $name !== '' ? $name : $default,
+        'wa_default' => (static function () use ($name, $default, $maxLength): string {
+            if ($name === '') {
+                return $default;
+            }
+            $room = $maxLength - mb_strlen($default) - 1;
+            if ($room < 1) {
+                return $default;
+            }
+            return rtrim(mb_substr($name, 0, $room)) . ' ' . $default;
+        })(),
+        'custom' => $custom !== '' ? $custom : $default,
+        default => $default,
+    };
+
+    return rtrim(mb_substr($label, 0, $maxLength));
+}
+
+/**
+ * Predict the default label the next new contact would get in the current period (display only).
+ */
+function crmContactSyncPeekNextDefaultLabel(mysqli $conn): string
+{
+    $periodKey = crmContactSyncPeriodKey();
+    $lastSeq = 0;
+    try {
+        $stmt = $conn->prepare('SELECT last_seq FROM crm_contact_sequences WHERE period_key = ? LIMIT 1');
+        if ($stmt) {
+            $stmt->bind_param('s', $periodKey);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $row = $res instanceof mysqli_result ? $res->fetch_assoc() : null;
+            $stmt->close();
+            $lastSeq = (int)($row['last_seq'] ?? 0);
+        }
+    } catch (Throwable) {
+        $lastSeq = 0;
+    }
+
+    return crmContactSyncFormatLabel($lastSeq + 1, $periodKey);
 }
 
 /**
@@ -597,7 +833,7 @@ function crmContactSyncEnqueueFromWebhook(mysqli $conn, array $payload): array
  *
  * @return array{scanned: int, queued: int, already_queued: int, skipped: int, errors: int, last_id: int}
  */
-function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50, int $afterId = 0): array
+function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50, int $afterId = 0, ?array $prospectSet = null): array
 {
     crmContactSyncEnsureTables($conn);
     $limit = max(1, min(500, $limit));
@@ -647,6 +883,10 @@ function crmContactSyncBackfillBatch(mysqli $conn, int $limit = 50, int $afterId
 
             $summary['scanned']++;
             $rawPhone = (string)($row['nowa'] ?? '');
+            if ($prospectSet !== null && !isset($prospectSet[crmContactSyncNormalizePhone($rawPhone)])) {
+                $summary['skipped']++;
+                continue;
+            }
             $eval = crmContactSyncEvaluateEligibility($conn, ['phone' => $rawPhone], $evalConfig);
             if (!$eval['eligible']) {
                 $summary['skipped']++;
