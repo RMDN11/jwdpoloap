@@ -107,6 +107,8 @@ if (isset($conn) && $conn instanceof mysqli) {
 
         <label class="cek-lanjut-modal-label" for="alasanModalInput">Alasan tidak lanjut</label>
         <div class="cek-lanjut-chips" id="alasanChips">
+            <button type="button" data-reason="Cuti">Cuti</button>
+            <button type="button" data-reason="Stop kelas">Stop kelas</button>
             <button type="button" data-reason="Kendala biaya">Biaya</button>
             <button type="button" data-reason="Kesibukan / waktu">Sibuk</button>
             <button type="button" data-reason="Kendala kesehatan">Kesehatan</button>
