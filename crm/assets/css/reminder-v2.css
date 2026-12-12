@@ -1022,3 +1022,19 @@ body:has(.reminder-peserta-page) .content{max-width:1280px}
 }
 
 
+
+/* Chat sendiri via WA + salin nomor/pesan pada Reminder Pembayaran. */
+.reminder-person-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+.reminder-row-action{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;border:1px solid #dbe4df;background:#fff;color:#4b5f55;font:inherit;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer}
+.reminder-row-action i{font-size:12px}
+.reminder-row-action.wa{border-color:#bfe6cd;background:#effaf3;color:#128c4a}
+.reminder-row-action.wa:hover{background:#128c4a;border-color:#128c4a;color:#fff}
+.reminder-row-action.copy:hover{background:#f1f5f3;border-color:#c5d2cb}
+.reminder-row-action.done{background:#e8f7ed;border-color:#bfe6cd;color:#168044}
+.reminder-row-action:focus-visible{outline:2px solid #168044;outline-offset:2px}
+.reminder-preview-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:-4px 0 10px}
+.reminder-preview-note{flex:1 1 100%;min-height:12px;font-size:10px;color:#a16207}
+@media(max-width:760px){
+  .reminder-person-actions .reminder-row-action{padding:6px 8px}
+  .reminder-person-actions .reminder-row-action span{display:none}
+}

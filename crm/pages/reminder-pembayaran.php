@@ -856,6 +856,17 @@ $buildPaginationUrl = static function (int $targetPage, ?string $customHalaqoh =
                                             <?= htmlspecialchars($formatReminderHistory((int)$p['reminder_count'], $p['reminder_last_at'])) ?>
                                         </em>
                                     </span>
+                                    <?php $rowWa = crmReminderCsvNormalizeWa((string)($csvFile !== '' ? (($csvTargetByPesertaId[(int)$p['id']] ?? '') ?: $p['nowa']) : $p['nowa'])); ?>
+                                    <?php if ($rowWa !== ''): ?>
+                                        <span class="reminder-person-actions">
+                                            <button type="button" class="reminder-row-action wa" data-row-chat="<?= htmlspecialchars($rowWa, ENT_QUOTES) ?>" title="Chat sendiri via WhatsApp (pesan dari template terpilih ikut terisi)" aria-label="Chat <?= htmlspecialchars($p['nama_lengkap'], ENT_QUOTES) ?> via WhatsApp">
+                                                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>Chat WA</span>
+                                            </button>
+                                            <button type="button" class="reminder-row-action copy" data-row-copy="<?= htmlspecialchars($rowWa, ENT_QUOTES) ?>" title="Salin nomor WhatsApp peserta" aria-label="Salin nomor <?= htmlspecialchars($p['nama_lengkap'], ENT_QUOTES) ?>">
+                                                <i class="fa-regular fa-copy" aria-hidden="true"></i><span>Salin nomor</span>
+                                            </button>
+                                        </span>
+                                    <?php endif; ?>
                                     <span class="reminder-person-status <?= (int)$p['is_lunas'] ? 'paid' : 'unpaid' ?>">
                                         <?= (int)$p['is_lunas'] ? 'Lunas' : 'Belum bayar' ?>
                                     </span>
@@ -954,6 +965,19 @@ $buildPaginationUrl = static function (int $targetPage, ?string $customHalaqoh =
                     </div>
                     <textarea id="reminderPreview" rows="9" readonly placeholder="Pilih template untuk melihat preview."></textarea>
                 </label>
+
+                <div class="reminder-preview-actions">
+                    <button type="button" class="reminder-row-action wa" id="previewChatBtn" title="Buka chat WhatsApp sendiri ke peserta pada preview dengan pesan ini">
+                        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>Chat sendiri via WA</span>
+                    </button>
+                    <button type="button" class="reminder-row-action copy" id="previewCopyBtn" title="Salin isi pesan pada preview">
+                        <i class="fa-regular fa-copy" aria-hidden="true"></i><span>Salin pesan</span>
+                    </button>
+                    <button type="button" class="reminder-row-action copy" id="previewCopyNumberBtn" title="Salin nomor peserta pada preview">
+                        <i class="fa-regular fa-copy" aria-hidden="true"></i><span>Salin nomor</span>
+                    </button>
+                    <small id="previewActionNote" class="reminder-preview-note" aria-live="polite"></small>
+                </div>
 
                 <div class="reminder-helper">
                     <i class="fa-solid fa-shield-halved" style="color:#16a34a"></i>
@@ -1394,15 +1418,21 @@ $buildPaginationUrl = static function (int $targetPage, ?string $customHalaqoh =
         return 'Malam';
     }
 
+    function currentPreviewTarget() {
+        return activePreviewTarget || checks.find(x => x.checked) || null;
+    }
+
     function updatePersonalizedPreview() {
+        if (preview) preview.value = buildMessageFor(currentPreviewTarget());
+    }
+
+    function buildMessageFor(target) {
         const option = template?.options[template.selectedIndex];
         let content = option?.dataset.content || '';
         if (!content) {
-            if (preview) preview.value = '';
-            return;
+            return '';
         }
 
-        const target = activePreviewTarget || checks.find(x => x.checked);
         const name = target ? (target.dataset.name || 'Kak') : 'Kak Fulan';
         const hal = target ? (target.dataset.halaqoh || '-') : 'IK 1';
         const bul = <?= json_encode($bulan !== '' ? $bulan : 'periode ini', JSON_UNESCAPED_UNICODE) ?>;
@@ -1416,10 +1446,110 @@ $buildPaginationUrl = static function (int $targetPage, ?string $customHalaqoh =
             .replace(/{sapaan_waktu}|{SAPAAN_WAKTU}|\[sapaan_waktu\]|\[SAPAAN_WAKTU\]/g, sapaanWaktu)
             .replace(/{sapaan}|{SAPAAN}|\[sapaan\]|\[SAPAAN\]/g, sapaanDefault);
 
-        content = resolveSpintaxClient(content);
-
-        if (preview) preview.value = content;
+        return resolveSpintaxClient(content);
     }
+
+    function normalizeWaClient(value) {
+        let digits = String(value || '').replace(/\D+/g, '');
+        if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+        return digits;
+    }
+
+    function openOwnChat(number, text) {
+        const digits = normalizeWaClient(number);
+        if (!digits) return false;
+        const url = 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '');
+        window.open(url, '_blank', 'noopener');
+        return true;
+    }
+
+    async function copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (error) {
+            const helper = document.createElement('textarea');
+            helper.value = text;
+            helper.setAttribute('readonly', '');
+            helper.style.position = 'fixed';
+            helper.style.opacity = '0';
+            document.body.appendChild(helper);
+            helper.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (fallbackError) { ok = false; }
+            helper.remove();
+            return ok;
+        }
+    }
+
+    function flashButton(button, message) {
+        const label = button.querySelector('span');
+        if (!label) return;
+        if (button.dataset.label === undefined) button.dataset.label = label.textContent;
+        label.textContent = message;
+        button.classList.add('done');
+        clearTimeout(button._flashTimer);
+        button._flashTimer = setTimeout(() => {
+            label.textContent = button.dataset.label;
+            button.classList.remove('done');
+        }, 1400);
+    }
+
+    const previewActionNote = document.getElementById('previewActionNote');
+    function notePreview(message) {
+        if (!previewActionNote) return;
+        previewActionNote.textContent = message;
+        clearTimeout(notePreview._timer);
+        notePreview._timer = setTimeout(() => { previewActionNote.textContent = ''; }, 3500);
+    }
+
+    // Tombol per peserta: chat sendiri via WA dan salin nomor.
+    document.querySelectorAll('[data-row-chat]').forEach(button => {
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const chk = button.closest('.reminder-person')?.querySelector('.reminder-target') || null;
+            openOwnChat(button.dataset.rowChat, buildMessageFor(chk));
+        });
+    });
+
+    document.querySelectorAll('[data-row-copy]').forEach(button => {
+        button.addEventListener('click', async event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const ok = await copyText(button.dataset.rowCopy || '');
+            flashButton(button, ok ? 'Tersalin' : 'Gagal salin');
+        });
+    });
+
+    // Tombol pada panel template: pakai peserta yang sedang tampil di preview.
+    function previewTargetNumber() {
+        const target = currentPreviewTarget();
+        if (!target) return '';
+        const rowButton = target.closest('.reminder-person')?.querySelector('[data-row-chat]');
+        return normalizeWaClient(rowButton?.dataset.rowChat || target.dataset.wa || '');
+    }
+
+    document.getElementById('previewChatBtn')?.addEventListener('click', () => {
+        if (!preview?.value) { notePreview('Pilih template dulu.'); return; }
+        const number = previewTargetNumber();
+        if (!number) { notePreview('Klik atau centang satu peserta dulu sebagai tujuan chat.'); return; }
+        openOwnChat(number, preview.value);
+    });
+
+    document.getElementById('previewCopyBtn')?.addEventListener('click', async event => {
+        if (!preview?.value) { notePreview('Pilih template dulu.'); return; }
+        const ok = await copyText(preview.value);
+        flashButton(event.currentTarget, ok ? 'Tersalin' : 'Gagal salin');
+    });
+
+    document.getElementById('previewCopyNumberBtn')?.addEventListener('click', async event => {
+        const number = previewTargetNumber();
+        if (!number) { notePreview('Klik atau centang satu peserta dulu.'); return; }
+        const button = event.currentTarget;
+        const ok = await copyText(number);
+        flashButton(button, ok ? 'Tersalin' : 'Gagal salin');
+    });
 
     function refresh() {
         const items = selected();
