@@ -4,12 +4,18 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/bootstrap.php';
 
 $page = $_GET['page'] ?? 'home';
-$allowedPages = ['home', 'chat', 'templates', 'auto-reply', 'manage-groups', 'analytics', 'reminder', 'reminder-pembayaran', 'reminder-csv', 'reminder-pengajar', 'reminder-promosi', 'reminder-peserta', 'reminder-retention', 'plotting', 'more', 'activity', 'group', 'group-schedules', 'triggers', 'automation-followup', 'cek-lanjut', 'google-contacts'];
+$allowedPages = ['home', 'chat', 'templates', 'auto-reply', 'manage-groups', 'analytics', 'reminder', 'reminder-pembayaran', 'reminder-csv', 'reminder-pengajar', 'reminder-promosi', 'reminder-peserta', 'reminder-retention', 'plotting', 'more', 'activity', 'group', 'group-schedules', 'triggers', 'automation-followup', 'cek-lanjut', 'google-contacts', 'peserta-baru'];
 if (!in_array($page, $allowedPages, true)) $page = 'home';
 
 // Handle AJAX actions for cek-lanjut before any HTML is emitted
 if ($page === 'cek-lanjut' && isset($_GET['ajax_action'])) {
     require __DIR__ . '/actions/cek-lanjut.php';
+    exit;
+}
+
+// AJAX simpan kontak Peserta Baru (JSON, sebelum HTML apa pun).
+if ($page === 'peserta-baru' && isset($_GET['ajax_action'])) {
+    require __DIR__ . '/actions/peserta-baru.php';
     exit;
 }
 
@@ -54,6 +60,7 @@ $pageTitles = [
     'automation-followup' => 'FollowUp',
     'cek-lanjut' => 'CekLanjut',
     'google-contacts' => 'Kontak',
+    'peserta-baru' => 'PesertaBaru',
 ];
 $crmTabTitle = $pageTitles[$page] ?? 'CRM';
 $crmMaxLogId = 0;
@@ -112,6 +119,9 @@ if ($crmMaxLogResult && ($crmMaxLogRow = $crmMaxLogResult->fetch_assoc())) {
     <?php endif; ?>
     <?php if ($page === 'google-contacts'): ?>
         <link rel="stylesheet" href="assets/css/google-contacts.css?v=<?= filemtime(__DIR__ . '/assets/css/google-contacts.css') ?>">
+    <?php endif; ?>
+    <?php if ($page === 'peserta-baru'): ?>
+        <link rel="stylesheet" href="assets/css/peserta-baru.css?v=<?= filemtime(__DIR__ . '/assets/css/peserta-baru.css') ?>">
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/workspace-core.css?v=<?= filemtime(__DIR__ . '/assets/css/workspace-core.css') ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
