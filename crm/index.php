@@ -29,6 +29,33 @@ if ($page === 'google-contacts' && ($_SERVER['REQUEST_METHOD'] === 'POST' || (st
 }
 
 $pageFile = __DIR__ . '/pages/' . $page . '.php';
+
+// Judul tab browser mengikuti halaman yang sedang dibuka.
+$pageTitles = [
+    'home' => 'Beranda',
+    'chat' => 'Chat',
+    'templates' => 'Template',
+    'auto-reply' => 'AutoReply',
+    'manage-groups' => 'Grup',
+    'analytics' => 'Analitik',
+    'reminder' => 'Reminder',
+    'reminder-pembayaran' => 'Pembayaran',
+    'reminder-csv' => 'CSV',
+    'reminder-pengajar' => 'Pengajar',
+    'reminder-promosi' => 'Promosi',
+    'reminder-peserta' => 'Peserta',
+    'reminder-retention' => 'Retention',
+    'plotting' => 'Plotting',
+    'more' => 'Lainnya',
+    'activity' => 'Aktivitas',
+    'group' => 'Broadcast',
+    'group-schedules' => 'Jadwal',
+    'triggers' => 'Trigger',
+    'automation-followup' => 'FollowUp',
+    'cek-lanjut' => 'CekLanjut',
+    'google-contacts' => 'Kontak',
+];
+$crmTabTitle = $pageTitles[$page] ?? 'CRM';
 $crmMaxLogId = 0;
 $crmMaxLogResult = $conn->query("SELECT COALESCE(MAX(id), 0) AS max_id FROM log_wa");
 if ($crmMaxLogResult && ($crmMaxLogRow = $crmMaxLogResult->fetch_assoc())) {
@@ -43,7 +70,7 @@ if ($crmMaxLogResult && ($crmMaxLogRow = $crmMaxLogResult->fetch_assoc())) {
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="theme-color" content="#166534">
     <meta name="description" content="ReqraWA CRM">
-    <title>ReqraWA CRM</title>
+    <title><?= htmlspecialchars($crmTabTitle, ENT_QUOTES) ?></title>
     <link rel="icon" type="image/png" href="assets/logowa.png">
     <link rel="stylesheet" href="assets/css/app.css?v=<?= filemtime(__DIR__ . '/assets/css/app.css') ?>">
     <?php if ($page === 'triggers'): ?>
