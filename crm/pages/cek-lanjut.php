@@ -158,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="cek-lanjut-meta">
                         <span>
                             <i class="fa-brands fa-whatsapp text-emerald-600"></i>
-                            ${phoneFormatted ? `<a href="${waLink}" target="_blank">${escapeHtml(p.nowa)}</a>` : '-'}
+                            ${phoneFormatted ? `<a href="${waLink}" target="_blank">${escapeHtml(p.nowa)}</a>${copyNumberButton(p.nowa)}` : '-'}
                         </span>
                         <span>•</span>
                         <span>
@@ -287,7 +287,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div style="min-width:0; flex:1;">
                             <div class="cek-lanjut-name" style="font-size:0.8125rem;">${escapeHtml(p.nama_lengkap || '-')}</div>
                             <div class="cek-lanjut-meta">
-                                <span><a href="${waLink}" target="_blank">${escapeHtml(p.nowa || '-')}</a></span>
+                                <span><a href="${waLink}" target="_blank">${escapeHtml(p.nowa || '-')}</a>${phoneFormatted ? copyNumberButton(p.nowa) : ''}</span>
                                 <span>•</span>
                                 <span>${escapeHtml(p.halaqoh || 'Belum ada')}</span>
                             </div>
@@ -351,6 +351,56 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
     }
+
+    // 7. Salin nomor WA peserta (format 62..., tanpa spasi/tanda baca)
+    function normalizeWaNumber(value) {
+        let digits = String(value || '').replace(/\D+/g, '');
+        if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+        return digits;
+    }
+
+    function copyNumberButton(nowa) {
+        const digits = normalizeWaNumber(nowa);
+        if (!digits) return '';
+        return `<button type="button" class="cek-lanjut-copy-number" data-copy-number="${digits}" title="Salin nomor WA" aria-label="Salin nomor WA ${digits}"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>`;
+    }
+
+    async function copyToClipboard(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (error) {
+            const helper = document.createElement('textarea');
+            helper.value = text;
+            helper.setAttribute('readonly', '');
+            helper.style.position = 'fixed';
+            helper.style.opacity = '0';
+            document.body.appendChild(helper);
+            helper.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (fallbackError) { ok = false; }
+            helper.remove();
+            return ok;
+        }
+    }
+
+    document.addEventListener('click', async event => {
+        const button = event.target.closest('[data-copy-number]');
+        if (!button) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const ok = await copyToClipboard(button.dataset.copyNumber || '');
+        const icon = button.querySelector('i');
+        if (!icon) return;
+        icon.className = ok ? 'fa-solid fa-check' : 'fa-solid fa-xmark';
+        button.classList.toggle('copied', ok);
+        clearTimeout(button._timer);
+        button._timer = setTimeout(() => {
+            icon.className = 'fa-regular fa-copy';
+            button.classList.remove('copied');
+        }, 1400);
+    });
 
     function escapeHtml(text) {
         if (!text) return '';
