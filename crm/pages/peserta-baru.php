@@ -32,23 +32,6 @@ if ($pbFile !== '' && $pbError === '') {
     }
 }
 
-$pbTemplates = [];
-try {
-    $res = $conn->query("SELECT id, category, title, content FROM wa_templates ORDER BY category, title");
-    if ($res) {
-        while ($t = $res->fetch_assoc()) {
-            $pbTemplates[] = [
-                'id' => (int)$t['id'],
-                'title' => (string)$t['title'],
-                'category' => (string)$t['category'],
-                'content' => (string)$t['content'],
-            ];
-        }
-    }
-} catch (Throwable $e) {
-    // Template opsional; halaman tetap jalan tanpa daftar template.
-}
-
 $pbDefaultMessage = "Assalamu'alaikum Bapak/Ibu {wali}, kami dari tim Jawwada. "
     . "Terima kasih sudah mendaftarkan {nama}. "
     . "Saat ini {nama} masih dalam antrean kelas dan kami sedang menyiapkan jadwal serta pengajar yang sesuai. "
@@ -124,25 +107,11 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
 
 <div class="pb-card">
     <h2>Pesan</h2>
-    <?php if ($pbTemplates): ?>
-        <select id="pbTemplate" class="pb-input">
-            <option value="">Pilih template (opsional)</option>
-            <?php foreach ($pbTemplates as $t): ?>
-                <option value="<?= (int)$t['id'] ?>"><?= $h($t['title']) ?><?= $t['category'] !== '' ? ' · ' . $h($t['category']) : '' ?></option>
-            <?php endforeach; ?>
-        </select>
-    <?php endif; ?>
     <textarea id="pbMessage" class="pb-input" rows="5" placeholder="Tulis pesan..."><?= $h($pbDefaultMessage) ?></textarea>
     <small class="pb-help">Placeholder: <code>{nama}</code> nama peserta, <code>{wali}</code> nama wali (kalau kosong dipakai nama peserta).</small>
     <div class="pb-preview"><span>Preview</span><p id="pbPreview">-</p></div>
 
-    <div class="pb-row-opts">
-        <label for="pbNameMode">Nama kontak di Google</label>
-        <select id="pbNameMode" class="pb-input">
-            <option value="murid">Nama peserta</option>
-            <option value="wali">Nama wali</option>
-        </select>
-    </div>
+    <small class="pb-help">Pesan tersimpan otomatis di browser ini, jadi tinggal diedit kapan saja.</small>
 </div>
 
 <div class="pb-card">
@@ -180,7 +149,6 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
             <button type="button" class="pb-btn" id="pbQueueStop">Stop</button>
         </div>
     </div>
-    <div id="pbSaveLog" class="pb-savelog" hidden></div>
 
     <div class="pb-list" id="pbList">
         <?php if (!$pbEntries): ?>
@@ -219,21 +187,41 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
     </div>
 </div>
 
+<div id="pbToasts" class="pb-toasts" aria-live="polite"></div>
+
+<div id="pbModal" class="pb-modal" hidden>
+    <div class="pb-modal-box" role="dialog" aria-modal="true" aria-labelledby="pbModalTitle">
+        <div class="pb-modal-head">
+            <div><small>Google Kontak</small><h3 id="pbModalTitle">Simpan kontak</h3></div>
+            <button type="button" class="pb-modal-x" id="pbModalX" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="pb-seg" id="pbSeg">
+            <button type="button" data-mode="murid" class="active">Nama peserta</button>
+            <button type="button" data-mode="wali">Nama wali</button>
+        </div>
+        <p class="pb-modal-hint" id="pbModalHint">Kontak akan disimpan dengan nama di bawah. Nama bisa diubah dulu.</p>
+        <div class="pb-modal-list" id="pbModalList"></div>
+        <div class="pb-modal-foot">
+            <button type="button" class="pb-btn" id="pbModalCancel">Batal</button>
+            <button type="button" class="pb-btn pb-btn-primary" id="pbModalSave"><i class="fa-solid fa-address-book"></i> <span>Simpan</span></button>
+        </div>
+    </div>
+</div>
+
 <script>
 (() => {
     const CSRF = <?= json_encode($pbCsrf) ?>;
     const STORE = 'pb_state_' + <?= json_encode($pbFile) ?>;
     const MSG_KEY = 'pb_message_v1';
-    const TEMPLATES = <?= json_encode($pbTemplates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     const DEFAULT_MESSAGE = <?= json_encode($pbDefaultMessage, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
     const $ = id => document.getElementById(id);
     const items = [...document.querySelectorAll('.pb-item')];
-    const msgEl = $('pbMessage'), previewEl = $('pbPreview'), nameModeEl = $('pbNameMode');
+    const msgEl = $('pbMessage'), previewEl = $('pbPreview');
     const searchEl = $('pbSearch'), periodeEl = $('pbPeriode'), genderEl = $('pbGender');
     const allEl = $('pbAll'), counterEl = $('pbCounter');
     const saveBtn = $('pbSaveBtn'), chatBtn = $('pbChatBtn');
-    const queueBox = $('pbQueue'), saveLog = $('pbSaveLog');
+    const queueBox = $('pbQueue');
 
     // ---- status tersimpan di browser (sudah disimpan / sudah dichat) ----
     let state = {};
@@ -280,14 +268,6 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         try { localStorage.setItem(MSG_KEY, msgEl.value); } catch (_) {}
         updatePreview();
     });
-    const tplEl = $('pbTemplate');
-    if (tplEl) tplEl.addEventListener('change', () => {
-        const t = TEMPLATES.find(x => x.id === Number(tplEl.value));
-        if (!t) return;
-        msgEl.value = t.content;
-        msgEl.dispatchEvent(new Event('input'));
-    });
-
     // ---- filter ----
     const visible = () => items.filter(i => !i.hidden);
     const selected = () => items.filter(i => !i.hidden && i.querySelector('.pb-check').checked);
@@ -362,15 +342,101 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
     const chatUrl = item => 'https://wa.me/' + item.dataset.wa + '?text=' + encodeURIComponent(render(msgEl.value, item));
     const openChat = item => {
         const w = window.open(chatUrl(item), '_blank', 'noopener');
-        if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk halaman ini.'); return false; }
+        if (!w) { toast('error', 'Pop-up diblokir browser. Izinkan pop-up untuk halaman ini.', 5200); return false; }
         mark(item, { chatted: true });
+        toast('wa', 'Chat ' + item.dataset.nama + ' dibuka di WhatsApp.');
         return true;
     };
 
-    // ---- simpan kontak ----
-    const contactName = item => (nameModeEl.value === 'wali' ? item.dataset.wali : item.dataset.nama) || item.dataset.nama;
-    const saveOne = async item => {
-        const body = new URLSearchParams({ csrf: CSRF, wa: item.dataset.wa, name: contactName(item) });
+    // ---- notifikasi (toast) ----
+    const toast = (type, text, ms) => {
+        const icons = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info', wa: 'fa-brands fa-whatsapp' };
+        const el = document.createElement('div');
+        el.className = 'pb-toast ' + type;
+        const i = document.createElement('i');
+        i.className = type === 'wa' ? icons.wa : 'fa-solid ' + (icons[type] || icons.info);
+        const sp = document.createElement('span');
+        sp.textContent = text;
+        el.append(i, sp);
+        $('pbToasts').appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        const close = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); };
+        el.addEventListener('click', close);
+        setTimeout(close, ms || 3800);
+    };
+
+    // ---- simpan kontak (popup nama) ----
+    const modal = $('pbModal'), modalList = $('pbModalList'), modalSave = $('pbModalSave');
+    const modalCancel = $('pbModalCancel'), modalX = $('pbModalX'), modalHint = $('pbModalHint'), seg = $('pbSeg');
+    let modalItems = [], modalMode = 'murid', saving = false;
+
+    const defaultName = (item, mode) => (mode === 'wali' ? item.dataset.wali : item.dataset.nama) || item.dataset.nama;
+
+    const buildModalRows = () => {
+        modalList.innerHTML = '';
+        modalItems.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'pb-mrow';
+            const info = document.createElement('div');
+            info.className = 'pb-mrow-info';
+            const wa = document.createElement('small');
+            wa.textContent = item.dataset.wa;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 120;
+            input.className = 'pb-input pb-mname';
+            input.value = defaultName(item, modalMode);
+            input.setAttribute('aria-label', 'Nama kontak untuk ' + item.dataset.wa);
+            const res = document.createElement('div');
+            res.className = 'pb-mres';
+            info.append(wa, input, res);
+            row.appendChild(info);
+            row._item = item; row._input = input; row._res = res;
+            modalList.appendChild(row);
+        });
+    };
+
+    const openModal = list => {
+        if (saving || !list.length) return;
+        modalItems = list;
+        modalMode = 'murid';
+        seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === 'murid'));
+        buildModalRows();
+        modalHint.textContent = list.length === 1
+            ? 'Kontak akan disimpan dengan nama di bawah. Nama bisa diubah dulu. Kalau nomor sudah ada di Google Kontak, namanya diganti.'
+            : list.length + ' kontak akan disimpan dengan nama di bawah. Nama bisa diubah dulu. Kalau nomor sudah ada, namanya diganti.';
+        modalSave.querySelector('span').textContent = 'Simpan ' + list.length + ' kontak';
+        modalSave.disabled = false;
+        finished = false;
+        modalX.disabled = false;
+        modalCancel.textContent = 'Batal';
+        modalCancel.hidden = false;
+        seg.hidden = false;
+        modal.hidden = false;
+        requestAnimationFrame(() => modal.classList.add('open'));
+        const first = modalList.querySelector('input');
+        if (first) first.focus();
+    };
+    const closeModal = () => {
+        if (saving) return;
+        modal.classList.remove('open');
+        setTimeout(() => { modal.hidden = true; modalList.innerHTML = ''; }, 220);
+    };
+    modalCancel.addEventListener('click', closeModal);
+    modalX.addEventListener('click', closeModal);
+    modal.addEventListener('mousedown', ev => { if (ev.target === modal) closeModal(); });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !modal.hidden) closeModal(); });
+
+    seg.addEventListener('click', ev => {
+        const b = ev.target.closest('button[data-mode]');
+        if (!b || saving) return;
+        modalMode = b.dataset.mode;
+        seg.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+        [...modalList.children].forEach(row => { row._input.value = defaultName(row._item, modalMode); });
+    });
+
+    const saveOne = async (item, name) => {
+        const body = new URLSearchParams({ csrf: CSRF, wa: item.dataset.wa, name });
         let data;
         try {
             const res = await fetch('index.php?page=peserta-baru&ajax_action=save_contact', {
@@ -386,62 +452,78 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         }
         if (data.status === 'success') {
             const label = data.result === 'created' ? 'Tersimpan' : (data.result === 'updated' ? 'Nama diperbarui' : 'Sudah ada');
-            mark(item, { saved: label, error: '' });
+            mark(item, { saved: label + ': ' + name, error: '' });
             return { ok: true, message: data.message };
         }
         mark(item, { error: 'Gagal simpan' });
         return { ok: false, message: data.message || 'Gagal.' };
     };
 
-    let saving = false;
-    const saveMany = async list => {
-        if (saving || !list.length) return;
+    let finished = false;
+    modalSave.addEventListener('click', async () => {
+        if (finished) { finished = false; closeModal(); return; }
+        if (saving) return;
+        const rows = [...modalList.children];
+        if (rows.some(r => !r._input.value.trim())) {
+            toast('error', 'Nama kontak tidak boleh kosong.');
+            const empty = rows.find(r => !r._input.value.trim());
+            empty._input.focus();
+            return;
+        }
         saving = true;
         saveBtn.dataset.busy = '1';
-        saveBtn.disabled = true;
-        saveLog.hidden = false;
-        saveLog.innerHTML = '';
-        const line = (text, cls) => {
-            const p = document.createElement('p');
-            if (cls) p.className = cls;
-            p.textContent = text;
-            saveLog.appendChild(p);
-            return p;
-        };
-        const head = line('', 'head');
-        let ok = 0, fail = 0;
-        for (let n = 0; n < list.length; n++) {
-            head.textContent = 'Menyimpan ' + (n + 1) + ' / ' + list.length + '...';
-            const r = await saveOne(list[n]);
-            if (r.ok) { ok++; }
-            else {
-                fail++;
-                line(list[n].dataset.nama + ': ' + r.message, 'err');
-                // Pengaturan bridge salah / sesi habis: tidak ada gunanya mengulang sisanya.
-                if (/belum diatur|CSRF|Sesi/i.test(r.message)) break;
-            }
+        modalSave.disabled = true;
+        modalCancel.hidden = true;
+        modalX.disabled = true;
+        seg.hidden = true;
+        rows.forEach(r => { r._input.disabled = true; r._res.className = 'pb-mres'; r._res.textContent = 'Menunggu...'; });
+
+        let ok = 0, fail = 0, stop = false;
+        for (let n = 0; n < rows.length; n++) {
+            const r = rows[n];
+            const name = r._input.value.trim();
+            modalSave.querySelector('span').textContent = 'Menyimpan ' + (n + 1) + ' / ' + rows.length + '...';
+            r.classList.add('busy');
+            r._res.className = 'pb-mres run';
+            r._res.textContent = '';
+            const sp = document.createElement('i');
+            sp.className = 'fa-solid fa-spinner fa-spin';
+            r._res.append(sp, document.createTextNode(' Menyimpan sebagai "' + name + '"...'));
+            const out = await saveOne(r._item, name);
+            r.classList.remove('busy');
+            r._res.textContent = '';
+            const ic = document.createElement('i');
+            ic.className = 'fa-solid ' + (out.ok ? 'fa-circle-check' : 'fa-circle-xmark');
+            r._res.className = 'pb-mres ' + (out.ok ? 'ok' : 'err');
+            r._res.append(ic, document.createTextNode(' ' + out.message + (out.ok ? ' — nama: "' + name + '"' : '')));
+            r.classList.add(out.ok ? 'done' : 'failed');
+            if (out.ok) ok++; else { fail++; if (/belum diatur|CSRF|Sesi/i.test(out.message)) { stop = true; break; } }
         }
-        head.textContent = 'Selesai: ' + ok + ' berhasil' + (fail ? ', ' + fail + ' gagal' : '') + '.';
+
         saving = false;
         saveBtn.dataset.busy = '0';
+        modalX.disabled = false;
+        modalSave.querySelector('span').textContent = 'Selesai';
+        modalSave.disabled = false;
+        finished = true;
+        if (fail === 0) toast('success', ok + ' kontak berhasil disimpan.');
+        else toast('error', ok + ' berhasil, ' + fail + ' gagal' + (stop ? ' (proses dihentikan)' : '') + '.', 5200);
         sync();
-    };
-    saveBtn.addEventListener('click', () => {
-        const list = selected();
-        if (!list.length) return;
-        if (!confirm('Simpan ' + list.length + ' kontak ke Google Kontak?\nKalau nomor sudah ada, namanya akan diperbarui.')) return;
-        saveMany(list);
     });
+
+    saveBtn.addEventListener('click', () => openModal(selected()));
 
     // ---- antrean chat ----
     let queue = [], qi = 0;
     const showQueue = () => {
         if (qi >= queue.length) {
+            if (!queueBox.hidden && queue.length) toast('success', 'Semua chat terpilih sudah diproses.');
             queueBox.hidden = true;
             queue = []; qi = 0;
             return;
         }
         queueBox.hidden = false;
+        queueBox.classList.remove('pop'); void queueBox.offsetWidth; queueBox.classList.add('pop');
         $('pbQueueName').textContent = queue[qi].dataset.nama;
         $('pbQueueProgress').textContent = (qi + 1) + ' / ' + queue.length;
     };
@@ -464,12 +546,13 @@ $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         const item = btn.closest('.pb-item');
         const act = btn.dataset.act;
         if (act === 'copy') {
-            flash(btn, (await copyText(item.dataset.wa)) ? 'fa-solid fa-check' : 'fa-solid fa-xmark');
+            const copied = await copyText(item.dataset.wa);
+            flash(btn, copied ? 'fa-solid fa-check' : 'fa-solid fa-xmark');
+            toast(copied ? 'success' : 'error', copied ? 'Nomor ' + item.dataset.wa + ' disalin.' : 'Gagal menyalin nomor.', 2200);
         } else if (act === 'chat') {
             openChat(item);
         } else if (act === 'save') {
-            if (saving) return;
-            saveMany([item]);
+            openModal([item]);
         }
     });
 
