@@ -381,3 +381,23 @@
 .cek-lanjut-copy-number:hover{background:#f1f5f3;border-color:#c5d2cb;color:#18352a}
 .cek-lanjut-copy-number.copied{background:#e8f7ed;border-color:#bfe6cd;color:#168044}
 .cek-lanjut-copy-number:focus-visible{outline:2px solid #168044;outline-offset:2px}
+
+/* Flow alasan setelah centang tidak lanjut. */
+.cek-lanjut-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.45)}
+.cek-lanjut-modal[hidden]{display:none}
+.cek-lanjut-modal-box{width:100%;max-width:420px;max-height:92vh;overflow:auto;padding:18px;border-radius:18px;background:#fff;box-shadow:0 24px 60px rgba(15,23,42,.28)}
+.cek-lanjut-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.cek-lanjut-modal-head small{display:block;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#b91c1c}
+.cek-lanjut-modal-head h3{margin:2px 0 0;font-size:16px;color:#18352a;word-break:break-word}
+.cek-lanjut-modal-close{border:0;background:transparent;font-size:24px;line-height:1;color:#94a3a8;cursor:pointer}
+.cek-lanjut-modal-label{display:block;margin:12px 0 6px;font-size:11px;font-weight:800;color:#334155}
+.cek-lanjut-modal-label span{font-weight:600;color:#94a3a8}
+.cek-lanjut-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cek-lanjut-chips button{padding:5px 10px;border:1px solid #dbe4df;border-radius:999px;background:#fff;color:#4b5f55;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.cek-lanjut-chips button:hover{background:#f1f5f3}
+.cek-lanjut-chips button.active{background:#fff1f2;border-color:#fecdd3;color:#b91c1c}
+.cek-lanjut-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.cek-lanjut-modal-btn{padding:9px 16px;border-radius:11px;border:1px solid #dbe4df;background:#fff;color:#4b5f55;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.cek-lanjut-modal-btn.primary{background:#dc2626;border-color:#dc2626;color:#fff}
+.cek-lanjut-modal-btn:disabled{opacity:.6;cursor:wait}
+

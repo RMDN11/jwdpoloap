@@ -92,8 +92,9 @@ if ($action === 'toggle' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare("UPDATE peserta SET status_lanjut = ?, alasan_tidak_lanjut = '' WHERE id = ?");
         $stmt->bind_param("si", $status_lanjut, $id);
     } else {
-        $stmt = $conn->prepare("UPDATE peserta SET status_lanjut = ? WHERE id = ?");
-        $stmt->bind_param("si", $status_lanjut, $id);
+        // Alasan boleh langsung dikirim bersama penandaan tidak lanjut.
+        $stmt = $conn->prepare("UPDATE peserta SET status_lanjut = ?, alasan_tidak_lanjut = ? WHERE id = ?");
+        $stmt->bind_param("ssi", $status_lanjut, $alasan, $id);
     }
 
     $ok = $stmt->execute();

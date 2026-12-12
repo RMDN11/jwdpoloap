@@ -95,6 +95,34 @@ if (isset($conn) && $conn instanceof mysqli) {
     </div>
 </div>
 
+<div id="alasanModal" class="cek-lanjut-modal" hidden>
+    <div class="cek-lanjut-modal-box" role="dialog" aria-modal="true" aria-labelledby="alasanModalTitle">
+        <div class="cek-lanjut-modal-head">
+            <div>
+                <small>Tandai tidak lanjut</small>
+                <h3 id="alasanModalTitle">-</h3>
+            </div>
+            <button type="button" class="cek-lanjut-modal-close" id="alasanModalClose" aria-label="Tutup">&times;</button>
+        </div>
+
+        <label class="cek-lanjut-modal-label" for="alasanModalInput">Alasan tidak lanjut</label>
+        <div class="cek-lanjut-chips" id="alasanChips">
+            <button type="button" data-reason="Kendala biaya">Biaya</button>
+            <button type="button" data-reason="Kesibukan / waktu">Sibuk</button>
+            <button type="button" data-reason="Kendala kesehatan">Kesehatan</button>
+            <button type="button" data-reason="Pindah / berhenti belajar">Pindah</button>
+            <button type="button" data-reason="Belum bisa dihubungi">Belum dihubungi</button>
+        </div>
+        <input type="text" id="alasanModalInput" class="cek-lanjut-reason-input" placeholder="Ketik alasan tidak lanjut..." autocomplete="off">
+
+
+        <div class="cek-lanjut-modal-actions">
+            <button type="button" class="cek-lanjut-modal-btn ghost" id="alasanModalCancel">Batal</button>
+            <button type="button" class="cek-lanjut-modal-btn primary" id="alasanModalSave">Simpan</button>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const crmCsrf = '<?= htmlspecialchars(crmCsrfToken()) ?>';
@@ -180,7 +208,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const chk = card.querySelector('.toggle-status-checkbox');
             chk.addEventListener('change', function() {
-                toggleStatus(p.id, this.checked);
+                if (this.checked) {
+                    openAlasanModal(p, this);
+                } else {
+                    toggleStatus(p.id, false);
+                }
             });
 
             searchResultContainer.appendChild(card);
@@ -200,30 +232,90 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // 3. Toggle Status (Lanjut / Tidak Lanjut)
-    window.toggleStatus = function(id, isChecked) {
+    window.toggleStatus = function(id, isChecked, extra = {}) {
         const statusLanjut = isChecked ? 'tidak' : 'ya';
 
         const formData = new FormData();
         formData.append('csrf', crmCsrf);
         formData.append('id', String(id));
         formData.append('status_lanjut', statusLanjut);
-        if (!isChecked) {
-            formData.append('alasan', '');
-        }
+        formData.append('alasan', isChecked ? (extra.alasan || '') : '');
 
-        fetch('index.php?page=cek-lanjut&ajax_action=toggle', {
+        return fetch('index.php?page=cek-lanjut&ajax_action=toggle', {
             method: 'POST',
             body: formData
         })
         .then(res => res.json())
         .then(data => {
-            if (data.status === 'success') {
-                fetchPeserta();
-                fetchListTidakLanjut();
-            }
+            fetchPeserta();
+            fetchListTidakLanjut();
+            return data.status === 'success';
         })
-        .catch(err => console.error("Error toggle status:", err));
+        .catch(err => {
+            console.error("Error toggle status:", err);
+            return false;
+        });
     };
+
+    // 3b. Flow simpel: centang tidak lanjut -> langsung isi alasan
+    const alasanModal = document.getElementById('alasanModal');
+    const alasanModalTitle = document.getElementById('alasanModalTitle');
+    const alasanModalInput = document.getElementById('alasanModalInput');
+    const alasanModalSave = document.getElementById('alasanModalSave');
+    let alasanModalPeserta = null;
+    let alasanModalCheckbox = null;
+
+    function openAlasanModal(peserta, checkbox) {
+        alasanModalPeserta = peserta;
+        alasanModalCheckbox = checkbox;
+        alasanModalTitle.textContent = peserta.nama_lengkap || '-';
+        alasanModalInput.value = '';
+        alasanModal.querySelectorAll('#alasanChips button').forEach(b => b.classList.remove('active'));
+        alasanModal.hidden = false;
+        setTimeout(() => alasanModalInput.focus(), 30);
+    }
+
+    function closeAlasanModal(revert) {
+        if (revert && alasanModalCheckbox) alasanModalCheckbox.checked = false;
+        alasanModal.hidden = true;
+        alasanModalPeserta = null;
+        alasanModalCheckbox = null;
+    }
+
+    alasanModal.querySelectorAll('#alasanChips button').forEach(chip => {
+        chip.addEventListener('click', () => {
+            alasanModalInput.value = chip.dataset.reason || '';
+            alasanModal.querySelectorAll('#alasanChips button').forEach(b => b.classList.toggle('active', b === chip));
+            alasanModalInput.focus();
+        });
+    });
+    alasanModalInput.addEventListener('input', () => {
+        alasanModal.querySelectorAll('#alasanChips button').forEach(b => b.classList.toggle('active', b.dataset.reason === alasanModalInput.value));
+    });
+    alasanModalInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); alasanModalSave.click(); }
+    });
+    document.getElementById('alasanModalCancel').addEventListener('click', () => closeAlasanModal(true));
+    document.getElementById('alasanModalClose').addEventListener('click', () => closeAlasanModal(true));
+    alasanModal.addEventListener('click', e => { if (e.target === alasanModal) closeAlasanModal(true); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !alasanModal.hidden) closeAlasanModal(true);
+    });
+
+    alasanModalSave.addEventListener('click', async () => {
+        if (!alasanModalPeserta) return;
+        const peserta = alasanModalPeserta;
+        alasanModalSave.disabled = true;
+        const ok = await window.toggleStatus(peserta.id, true, {
+            alasan: alasanModalInput.value.trim()
+        });
+        alasanModalSave.disabled = false;
+        if (ok) {
+            closeAlasanModal(false);
+        } else {
+            alert('Gagal menyimpan. Coba lagi.');
+        }
+    });
 
     // 4. Update Alasan
     window.updateAlasan = function(id, alasan) {
