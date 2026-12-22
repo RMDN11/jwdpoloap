@@ -16,7 +16,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -38,7 +38,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -60,7 +60,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -82,7 +82,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -104,7 +104,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -126,7 +126,7 @@ Kalau pilihannya sudah mantap, kakak bisa langsung lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, kakak akan kami kirimi link form data diri 📝. Kalau form sudah terisi, kakak kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya kak, untuk memantau progres belajarnya: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
@@ -148,7 +148,7 @@ Kalau sudah mantap, silakan lanjut ke pembayaran ya:
 BSI 2222027031 a.n. JAWWADA QURAN
 BCA 2763048101 a.n. Muhammad Rakhil
 [SPLIT]
-Setelah pembayaran, Bunda/Ayah akan kami kirimi link form data diri 📝. Kalau form sudah terisi, Bunda/Ayah kami masukkan ke grup Central Jawwada untuk informasi selanjutnya.
+Setelah pembayaran, Bunda/Ayah akan kami kirimi link form data diri 📝. Kalau form sudah terisi, Bunda/Ayah kami masukkan ke grup Central Jawwada untuk info lanjutan (jadwal, penempatan ustadz/ustadzah, dan arahan belajar).
 
 Jangan lupa juga download aplikasi Jawwada ya, untuk memantau progres belajar ananda: 
 🍎 iPhone: https://apps.apple.com/id/app/jawwada/id6760283605
