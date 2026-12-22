@@ -2024,6 +2024,20 @@ function crmAutomationScheduleClosingSequence(
  *
  * @return array{handled: bool, status: string, reason: string, count: int, trigger?: array}
  */
+/**
+ * Pesan tombol landing page yang pilihannya sudah jelas (kelas + paket, atau Tahfidz Cilik).
+ * Untuk pesan ini balasan otomatis langsung mengarah ke pembayaran, jadi urutan
+ * follow-up "tanya kebutuhan" tidak boleh ikut berjalan.
+ */
+function crmAutomationIsClearPackageChoice(string $message): bool
+{
+    $m = mb_strtolower($message, 'UTF-8');
+    if (str_contains($m, 'saya ingin daftar kelas') && str_contains($m, 'dengan paket')) {
+        return true;
+    }
+    return str_contains($m, 'saya ingin daftar tahfidz cilik') || str_contains($m, 'mau ikut tahfidz cilik');
+}
+
 function crmAutomationHandleIncomingWebhook(
     mysqli $conn,
     string $nowa,
@@ -2077,6 +2091,16 @@ function crmAutomationHandleIncomingWebhook(
             'handled' => false,
             'status' => 'skipped',
             'reason' => 'already_paid',
+            'count' => 0,
+        ];
+    }
+
+    // Pilihan sudah jelas -> langsung ditangani auto-reply pembayaran, tanpa follow-up tanya kebutuhan
+    if (crmAutomationIsClearPackageChoice($message)) {
+        return [
+            'handled' => false,
+            'status' => 'skipped',
+            'reason' => 'clear_package_choice',
             'count' => 0,
         ];
     }
