@@ -350,7 +350,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['ajax_kirim_grup'])) {
     $logMessage = "[" . $result['status'] . "] [GRUP] " . $result['message'];
     if ($imageArg) $logMessage .= " (dengan gambar)";
     $logMessage .= " :: " . $result['sent_message'];
-    $logMessage = substr($logMessage, 0, 500);
+    $logMessage = mb_substr($logMessage, 0, 15000, 'UTF-8'); // jangan potong pesan panjang: dipakai ulang di "Gunakan Lagi"
 
     $stmt = $conn->prepare("INSERT INTO log_wa (nowa, nama, message) VALUES (?, ?, ?)");
     $stmt->bind_param("sss", $groupId, $namaGrupLog, $logMessage);

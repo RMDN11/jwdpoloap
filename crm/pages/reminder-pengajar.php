@@ -134,22 +134,33 @@ if ($historyResult) {
 }
 
 $previousMessages = [];
+// Dedup di PHP, bukan GROUP BY message: GROUP BY pada kolom TEXT hanya membandingkan
+// ~1024 byte pertama (max_sort_length), sehingga pesan panjang yang awalnya mirip
+// ikut tergabung dan yang tampil bisa versi lain / tidak lengkap.
 $historyResult = $conn->query("
-    SELECT message, COUNT(*) AS usage_count, MAX(sent_at) AS last_used_at
+    SELECT message, sent_at
     FROM crm_message_history
     WHERE template_name = 'Reminder Pengajar'
       AND status = 'sent'
       AND message <> ''
-    GROUP BY message
-    ORDER BY last_used_at DESC
-    LIMIT 30
+    ORDER BY sent_at DESC, id DESC
+    LIMIT 3000
 ");
 if ($historyResult) {
+    $seenMessages = [];
     while ($row = $historyResult->fetch_assoc()) {
+        $text = (string)$row['message'];
+        $hash = md5($text);
+        if (isset($seenMessages[$hash])) {
+            $previousMessages[$seenMessages[$hash]]['usage_count']++;
+            continue;
+        }
+        if (count($previousMessages) >= 30) continue;
+        $seenMessages[$hash] = count($previousMessages);
         $previousMessages[] = [
-            'message' => (string)$row['message'],
-            'usage_count' => (int)$row['usage_count'],
-            'last_used_at' => (string)$row['last_used_at'],
+            'message' => $text,
+            'usage_count' => 1,
+            'last_used_at' => (string)$row['sent_at'],
         ];
     }
 }

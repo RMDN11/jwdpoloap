@@ -15,21 +15,36 @@ $historyResult = $conn->query("SELECT id, nama, message, created_at FROM log_wa 
 if ($historyResult) $groupHistory = $historyResult->fetch_all(MYSQLI_ASSOC);
 
 $groupMessageHistory = [];
+// Dedup di PHP (bukan GROUP BY teks panjang) agar pesan panjang tidak tergabung/terpotong
+// oleh batas max_sort_length MySQL. Isi pesan = teks setelah penanda ' :: ' pertama.
 $messageHistoryResult = $conn->query("
-    SELECT SUBSTRING_INDEX(message, ' :: ', -1) AS sent_content,
-           MAX(id) AS latest_id,
-           MAX(created_at) AS latest_at,
-           COUNT(*) AS usage_count
+    SELECT id, created_at,
+           SUBSTRING(message, LOCATE(' :: ', message) + 4) AS sent_content
     FROM log_wa
     WHERE message LIKE '%[GRUP]%'
       AND message LIKE '% :: %'
-      AND TRIM(SUBSTRING_INDEX(message, ' :: ', -1)) <> ''
-    GROUP BY sent_content
-    ORDER BY latest_id DESC
-    LIMIT 12
+    ORDER BY id DESC
+    LIMIT 2000
 ");
 if ($messageHistoryResult) {
-    $groupMessageHistory = $messageHistoryResult->fetch_all(MYSQLI_ASSOC);
+    $seenGroupMessages = [];
+    while ($row = $messageHistoryResult->fetch_assoc()) {
+        $text = trim((string)$row['sent_content']);
+        if ($text === '') continue;
+        $hash = md5($text);
+        if (isset($seenGroupMessages[$hash])) {
+            $groupMessageHistory[$seenGroupMessages[$hash]]['usage_count']++;
+            continue;
+        }
+        if (count($groupMessageHistory) >= 12) continue;
+        $seenGroupMessages[$hash] = count($groupMessageHistory);
+        $groupMessageHistory[] = [
+            'sent_content' => $text,
+            'latest_id' => (int)$row['id'],
+            'latest_at' => (string)$row['created_at'],
+            'usage_count' => 1,
+        ];
+    }
 }
 
 $jadwalBerjalan = [];
