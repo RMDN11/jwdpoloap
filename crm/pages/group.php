@@ -14,38 +14,8 @@ $groupHistory = [];
 $historyResult = $conn->query("SELECT id, nama, message, created_at FROM log_wa WHERE message LIKE '%[GRUP]%' ORDER BY created_at DESC LIMIT 12");
 if ($historyResult) $groupHistory = $historyResult->fetch_all(MYSQLI_ASSOC);
 
-$groupMessageHistory = [];
-// Dedup di PHP (bukan GROUP BY teks panjang) agar pesan panjang tidak tergabung/terpotong
-// oleh batas max_sort_length MySQL. Isi pesan = teks setelah penanda ' :: ' pertama.
-$messageHistoryResult = $conn->query("
-    SELECT id, created_at,
-           SUBSTRING(message, LOCATE(' :: ', message) + 4) AS sent_content
-    FROM log_wa
-    WHERE message LIKE '%[GRUP]%'
-      AND message LIKE '% :: %'
-    ORDER BY id DESC
-    LIMIT 2000
-");
-if ($messageHistoryResult) {
-    $seenGroupMessages = [];
-    while ($row = $messageHistoryResult->fetch_assoc()) {
-        $text = trim((string)$row['sent_content']);
-        if ($text === '') continue;
-        $hash = md5($text);
-        if (isset($seenGroupMessages[$hash])) {
-            $groupMessageHistory[$seenGroupMessages[$hash]]['usage_count']++;
-            continue;
-        }
-        if (count($groupMessageHistory) >= 12) continue;
-        $seenGroupMessages[$hash] = count($groupMessageHistory);
-        $groupMessageHistory[] = [
-            'sent_content' => $text,
-            'latest_id' => (int)$row['id'],
-            'latest_at' => (string)$row['created_at'],
-            'usage_count' => 1,
-        ];
-    }
-}
+require_once __DIR__ . '/../lib/group-message-history.php';
+$groupMessageHistory = crmGroupMessageHistoryList($conn, 12);
 
 $jadwalBerjalan = [];
 $jadwalQuery = "

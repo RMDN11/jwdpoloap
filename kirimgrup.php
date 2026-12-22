@@ -2,6 +2,7 @@
 require_once __DIR__ . '/crm/config/session.php';
 crmSessionInit();
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/crm/lib/group-message-history.php';
 
 // Cek autentikasi sesi CRM
 if (empty($_SESSION['logged_in'])) {
@@ -347,6 +348,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['ajax_kirim_grup'])) {
     $imageArg = $savedImagePath ? $savedImagePath : $imageFile;
     $result = kirimPesanGrupCanggih($groupId, $pesan, $imageArg, $apiUrl, $apiToken, $conn, $mediaId);
 
+    // Isi pesan utuh untuk "Gunakan Lagi" (tabel khusus, tidak terpotong)
+    crmGroupMessageHistoryRecord($conn, (string)($result['sent_message'] ?? $pesan), (string)$groupId, (string)$namaGrupLog, (string)$result['status']);
+
     $logMessage = "[" . $result['status'] . "] [GRUP] " . $result['message'];
     if ($imageArg) $logMessage .= " (dengan gambar)";
     $logMessage .= " :: " . $result['sent_message'];
@@ -377,6 +381,7 @@ if (isset($_SESSION['notification'])) {
 
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['delete_history'])) {
     if ($conn->query("DELETE FROM log_wa WHERE message LIKE '%[GRUP]%'")) {
+        crmGroupMessageHistoryClear($conn);
         $_SESSION['notification'] = "Semua riwayat pengiriman grup berhasil dihapus."; $_SESSION['notification_type'] = 'success';
     } else {
         $_SESSION['notification'] = "Gagal menghapus riwayat: " . $conn->error; $_SESSION['notification_type'] = 'error';
@@ -413,6 +418,7 @@ if ($jadwalResult) { $jadwalBerjalan = $jadwalResult->fetch_all(MYSQLI_ASSOC); }
 
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['delete_message_history'])) {
     if ($conn->query("DELETE FROM log_wa WHERE message LIKE '%[GRUP]%'")) {
+        crmGroupMessageHistoryClear($conn);
         $_SESSION['notification'] = "Semua riwayat isi pesan berhasil dihapus."; $_SESSION['notification_type'] = 'success';
     } else {
         $_SESSION['notification'] = "Gagal menghapus riwayat isi pesan: " . $conn->error; $_SESSION['notification_type'] = 'error';
@@ -442,8 +448,7 @@ $logResult = $conn->query("SELECT id, nama, message, created_at FROM log_wa WHER
 if($logResult) $logPesan = $logResult->fetch_all(MYSQLI_ASSOC);
 
 $pesanHistory = [];
-$historyResult = $conn->query("SELECT SUBSTRING_INDEX(message, ' :: ', -1) as sent_content FROM log_wa WHERE message LIKE '%[GRUP]%' GROUP BY sent_content ORDER BY MAX(id) DESC LIMIT 15");
-if ($historyResult) { $pesanHistory = $historyResult->fetch_all(MYSQLI_ASSOC); }
+$pesanHistory = crmGroupMessageHistoryList($conn, 15);
 
 function formatHariRutin($hariString) {
     if(empty($hariString)) return '-';
